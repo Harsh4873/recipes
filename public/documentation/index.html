@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
+<title>Recipes · Documentation</title>
+<meta name="description" content="A vegetarian recipe book of substantial one-plate meals with calculated macros, a weekly planner and a grocery list.">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<style>
+/* harsh.bet docs kit v1. One self-contained page per app; edit --accent per app. */
+:root{
+  --accent:#3d684c;--accent-ink:var(--accent);
+  --bg:#f7f7f5;--panel:#ffffff;--panel-2:#f1f1ee;--ink:#17181b;--ink-2:#4a4d55;--ink-3:#7a7e88;
+  --line:#e3e3df;--code:#f3f2ee;--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);
+  --soft:color-mix(in oklab,var(--accent) 12%,transparent);
+  --soft-2:color-mix(in oklab,var(--accent) 22%,transparent);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --r:14px;
+}
+@media (prefers-color-scheme:dark){:root{--accent-ink:color-mix(in oklab,var(--accent) 50%,#fff);
+  --bg:#0e0f12;--panel:#16181d;--panel-2:#1c1f25;--ink:#eceef2;--ink-2:#b7bcc6;--ink-3:#868c98;
+  --line:#272b33;--code:#1b1e24;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:hidden}
+a{color:var(--accent-ink);text-underline-offset:2px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:9;background:var(--panel);padding:8px 12px}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:5;backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);
+  background:color-mix(in oklab,var(--bg) 82%,transparent);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 20px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;color:var(--ink);text-decoration:none;min-width:0}
+.dot{width:22px;height:22px;border-radius:7px;background:var(--accent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);flex:none}
+.brand small{color:var(--ink-3);font-weight:500}
+.bar .sp{flex:1}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);text-decoration:none;font-size:14px;font-weight:550;white-space:nowrap}
+.btn:hover{border-color:var(--accent-ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent-ink);color:#fff}
+
+/* hero */
+.hero{max-width:1180px;margin:0 auto;padding:44px 20px 8px}
+.eyebrow{display:inline-flex;gap:8px;align-items:center;font:600 12px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;
+  color:var(--accent-ink);background:var(--soft);padding:7px 10px;border-radius:999px}
+.hero h1{font-size:clamp(32px,6vw,54px);line-height:1.05;letter-spacing:-.02em;margin:16px 0 10px}
+.hero p.lede{font-size:clamp(17px,2.2vw,20px);color:var(--ink-2);max-width:760px;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{font-size:13px;padding:5px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink-2)}
+
+/* layout */
+.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 80px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px}
+nav.toc{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav.toc b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin-bottom:8px}
+nav.toc a{display:block;padding:6px 10px;border-left:2px solid var(--line);color:var(--ink-2);text-decoration:none}
+nav.toc a.on{color:var(--ink);border-left-color:var(--accent-ink);background:var(--soft);border-radius:0 8px 8px 0}
+nav.toc details summary{display:none}
+main{min-width:0}
+section{scroll-margin-top:80px;padding-top:8px;margin-bottom:56px}
+h2{font-size:clamp(24px,3.2vw,30px);letter-spacing:-.01em;margin:0 0 6px;display:flex;align-items:center;gap:10px}
+h2 .n{font:600 13px/1 var(--mono);color:var(--accent-ink);background:var(--soft);padding:6px 8px;border-radius:8px}
+h3{font-size:19px;margin:28px 0 8px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
+.sub{color:var(--ink-2);margin:0 0 18px}
+p,li{color:var(--ink)}
+ul,ol{padding-left:22px}
+li+li{margin-top:4px}
+hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+
+/* cards */
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 16px 14px;box-shadow:var(--shadow)}
+.card h4{margin:0 0 6px;text-transform:none;letter-spacing:0;font-size:16px;color:var(--ink)}
+.card p{margin:0;color:var(--ink-2);font-size:15px}
+.card .ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--soft);color:var(--accent-ink);margin-bottom:10px;font-size:18px}
+.stat{font:700 clamp(24px,3vw,30px)/1.1 var(--sans);letter-spacing:-.02em}
+.stat+small{color:var(--ink-3);font-size:13px}
+
+/* flow diagram */
+.flow{display:flex;align-items:stretch;gap:0;margin:20px 0;overflow-x:auto;padding-bottom:4px}
+.flow .step{flex:1 1 0;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;position:relative}
+.flow .step b{display:block;font-size:15px}
+.flow .step span{display:block;color:var(--ink-2);font-size:13.5px;margin-top:4px}
+.flow .step .k{font:600 11px/1 var(--mono);color:var(--accent-ink);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;display:block}
+.flow .arrow{flex:0 0 28px;display:grid;place-items:center;color:var(--ink-3)}
+.flow .arrow::before{content:"→";font-size:20px}
+@media (max-width:760px){.flow{flex-direction:column}.flow .arrow{flex-basis:26px}.flow .arrow::before{content:"↓"}}
+
+/* callouts */
+.note{border:1px solid var(--soft-2);background:var(--soft);border-radius:var(--r);padding:14px 16px;margin:18px 0}
+.note.warn{border-color:color-mix(in oklab,#d97706 40%,transparent);background:color-mix(in oklab,#d97706 10%,transparent)}
+.note b:first-child{display:block;margin-bottom:2px}
+.note p{margin:4px 0 0}
+
+/* math */
+.eq{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:14px 16px;margin:14px 0;overflow-x:auto}
+.eq math{font-size:1.15em}
+.eq .cap{display:block;font-size:13px;color:var(--ink-3);margin-top:8px}
+math{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",serif}
+
+/* tables */
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);margin:16px 0;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);background:var(--panel-2)}
+tr:last-child td{border-bottom:0}
+td code,li code,p code{font:13.5px var(--mono);background:var(--code);padding:1px 5px;border-radius:5px;word-break:break-word}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto;font:13px/1.55 var(--mono)}
+
+/* key-value + tags */
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:14px 0}
+dl.kv dt{font-weight:600}
+dl.kv dd{margin:0;color:var(--ink-2)}
+@media (max-width:560px){dl.kv{grid-template-columns:1fr}dl.kv dd{margin-bottom:8px}}
+.tag{display:inline-block;font:600 12px/1 var(--sans);padding:5px 8px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);margin:2px 4px 2px 0}
+.tag.a{background:var(--soft);border-color:var(--soft-2);color:var(--accent-ink)}
+
+/* numbered steps */
+ol.steps{list-style:none;padding:0;counter-reset:s;margin:16px 0}
+ol.steps>li{counter-increment:s;position:relative;padding:2px 0 14px 44px;margin:0}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--accent-ink);font:700 13px/28px var(--sans);text-align:center}
+ol.steps>li::after{content:"";position:absolute;left:13.5px;top:32px;bottom:2px;width:1px;background:var(--line)}
+ol.steps>li:last-child::after{display:none}
+
+/* faq */
+details.faq{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}
+details.faq summary{cursor:pointer;font-weight:600;list-style:none}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary::after{content:"+";float:right;color:var(--ink-3)}
+details.faq[open] summary::after{content:"–"}
+figure{margin:18px 0}
+figure svg{max-width:100%;height:auto;display:block}
+figcaption{font-size:13px;color:var(--ink-3);margin-top:6px}
+
+footer{border-top:1px solid var(--line);color:var(--ink-3);font-size:14px}
+footer .in{max-width:1180px;margin:0 auto;padding:24px 20px calc(32px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+
+/* phone */
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr;gap:12px;padding-top:12px}
+  nav.toc{position:static;max-height:none}
+  nav.toc details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+  nav.toc details summary{display:block;cursor:pointer;font-weight:600}
+  nav.toc b{display:none}
+  nav.toc details[open] summary{margin-bottom:8px}
+  .hero{padding-top:28px}
+  .brand small{display:none}
+}
+@media print{.bar,nav.toc{display:none}.wrap{display:block}body{background:#fff}}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>Recipes <small>Documentation</small></a>
+  <span class="sp"></span>
+  <a class="btn primary" href="../">Open Recipes</a>
+</div></header>
+
+<div class="hero">
+  <span class="eyebrow">Documentation</span>
+  <h1>Recipes</h1>
+  <p class="lede">A vegetarian recipe book of substantial one-plate meals with calculated macros, a weekly planner and a grocery list.</p>
+  <div class="meta"><span class="chip">harsh.bet/recipes</span><span class="chip">Updated December 11, 2026</span></div>
+</div>
+
+<div class="wrap">
+  <nav class="toc" aria-label="On this page"><details open><summary>Contents</summary><b>On this page</b>
+    <!-- TOC links are filled in by the script below from the section headings -->
+  </details></nav>
+  <main id="content">
+    <section id="overview">
+      <h2>Overview</h2>
+      <p class="sub">Recipes is a vegetarian recipe book of substantial one-plate lunches and dinners, a weekly meal planner, and a grocery list that hands off to real stores. Every macro number is calculated from ingredient weights, not typed in by hand.</p>
+      <div class="grid">
+        <div class="card"><div class="ico">📅</div><h4>Week</h4><p>A seven-day planner with breakfast, lunch and two snack slots per day, with daily and weekly macro ledgers.</p></div>
+        <div class="card"><div class="ico">🃏</div><h4>Browse</h4><p>Swipe through plates (right keeps, left passes) or switch to a list. Search, filter and sort.</p></div>
+        <div class="card"><div class="ico">🔖</div><h4>Saved</h4><p>The meals you kept, for quick repeat cooking.</p></div>
+        <div class="card"><div class="ico">🛒</div><h4>Grocery</h4><p>A checklist grouped by store section, plus the week’s merged ingredient list, with H-E-B, Walmart and Instacart searches.</p></div>
+        <div class="card"><div class="ico">⚙️</div><h4>Settings</h4><p>Theme, optional private sync, backup and restore.</p></div>
+      </div>
+      <div class="grid">
+        <div class="card"><div class="stat">114</div><small>catalog meals, each one serving</small></div>
+        <div class="card"><div class="stat">838–1,169</div><small>kcal per plate across the catalog</small></div>
+        <div class="card"><div class="stat">62</div><small>reference ingredients, each with a buying guide</small></div>
+        <div class="card"><div class="stat">30</div><small>cuisines, 18 protein families</small></div>
+      </div>
+      <div class="note"><b>Ovo-lacto vegetarian, always</b><p>Eggs and dairy are allowed. Meat, fish, shellfish, animal stock, gelatin, lard and tallow are blocked. The catalog build refuses any recipe whose title, ingredients or steps contain a blocked term.</p></div>
+    </section>
+
+    <section id="use">
+      <h2>How to use it</h2>
+      <div class="flow">
+        <div class="step"><span class="k">Find</span><b>Browse</b><span>Swipe, search or filter the catalog.</span></div>
+        <div class="arrow"></div>
+        <div class="step"><span class="k">Keep</span><b>Save or plan</b><span>Swipe right to save, or place a recipe in a week slot.</span></div>
+        <div class="arrow"></div>
+        <div class="step"><span class="k">Shop</span><b>Get ingredients</b><span>Add a recipe or the whole week to the checklist.</span></div>
+        <div class="arrow"></div>
+        <div class="step"><span class="k">Cook</span><b>Follow the method</b><span>Exact gram amounts and ordered steps.</span></div>
+      </div>
+      <h3>Keyboard and phone</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>Action</th><th>Phone</th><th>Keyboard / mouse</th></tr></thead>
+        <tbody>
+          <tr><td>Keep a plate</td><td>Swipe right past 96 px, or flick right</td><td>Focus the card, press <code>→</code>, or click the heart</td></tr>
+          <tr><td>Pass</td><td>Swipe left the same way</td><td><code>←</code> or the ✕ button</td></tr>
+          <tr><td>Undo</td><td colspan="2">The undo button steps back one card and removes a save made by that swipe.</td></tr>
+          <tr><td>Close a dialog</td><td>Tap outside</td><td><code>Esc</code>; <code>Tab</code> stays inside the dialog</td></tr>
+        </tbody>
+      </table></div>
+      <p>A flick counts when the card moved at least 36 px at 0.65 px per millisecond or faster. Anything shorter springs back.</p>
+    </section>
+
+    <section id="features">
+      <h2>Features in detail</h2>
+      <h3>Browse: search, filters and sort</h3>
+      <dl class="kv">
+        <dt>Search</dt><dd>Every word must appear in the title, description, cuisine, tags or an ingredient name (accents and punctuation ignored).</dd>
+        <dt>Quick chips</dt><dd>Any time, ≤ 30 min, ≤ 45 min (prep + cook), and 40 g+ protein.</dd>
+        <dt>Cuisine</dt><dd>One of the 30 cuisines in the catalog.</dd>
+        <dt>Protein</dt><dd>Paneer, Tofu, Beans, Lentils, Eggs, Tempeh, Seitan, Cheese, Edamame, Greek yogurt, Green peas. Beans covers black, kidney and pinto beans, chickpeas and hummus; Lentils covers brown and red lentils, chana and urad dal; Cheese covers cheddar, mozzarella and cottage cheese.</dd>
+        <dt>Calories</dt><dd>All, 800–899, 900–1,099 or 1,100+ kcal.</dd>
+      </dl>
+      <div class="tbl"><table>
+        <thead><tr><th>Sort</th><th>Order</th></tr></thead>
+        <tbody>
+          <tr><td>Recommended</td><td>Closest to 1,000 kcal first, then more protein, then less total time, then title.</td></tr>
+          <tr><td>Fastest</td><td>Least prep + cook time, then more protein.</td></tr>
+          <tr><td>Highest protein</td><td>Most protein, then fewer calories.</td></tr>
+          <tr><td>Calories</td><td>Most calories, then more protein.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Recipe page</h3>
+      <p>Shows prep and cook time, calories, protein, carbs and fat for the plate, plus fiber, saturated fat and sodium. Each ingredient lists its amount in kitchen units with grams in brackets (for example “1 3/4 cups cooked (290 g)”) and opens a <b>buying guide</b>: what it is, where it usually sits in a store, how much to buy, a budget pick and a preferred cooking format, each with retailer search links, storage tips and a vegetarian label check where relevant. Photos are similar plates from Wikimedia Commons, credited on the image.</p>
+      <h3>Week planner</h3>
+      <p>Each day has four slots: Breakfast, Lunch, Snack and Snack 2. Open a slot to view the meal, <b>Swap recipe</b> (search the planner’s own 26 recipes or the full catalog), <b>Mark eat-out</b> with a note, or <b>Clear slot</b>. <b>Reset to default week</b> restores the built-in plan. Planner recipes mix packaged products and staples; ingredients whose values are flagged as estimates are marked “estimated”.</p>
+      <h3>Grocery</h3>
+      <ul>
+        <li><b>Get ingredients</b> on a recipe adds every ingredient with its amount. Items with the same name are merged into one row (“2 recipes · 1 cup each” or “A + B”).</li>
+        <li><b>From this week</b> lists everything the planner needs; <b>Add to checklist</b> copies it in.</li>
+        <li>Rows are grouped by typical store section. Check items off, clear checked items, or copy the whole list as text.</li>
+        <li>Retailer buttons are plain outbound searches. Price, stock and store location come from the retailer, not from this app.</li>
+      </ul>
+    </section>
+
+    <section id="math">
+      <h2>How the nutrition is calculated</h2>
+      <p class="sub">Each reference ingredient stores nutrition per 100 g. Recipes store grams. Everything else is multiplication and addition.</p>
+      <h3>From grams to a plate</h3>
+      <p>An ingredient used at <i>g</i> grams contributes its per-100 g values <i>n</i> scaled by <i>g</i>/100. A plate is the sum over its required ingredients, divided by servings (1 for every catalog meal), rounded to one decimal.</p>
+      <div class="eq"><math display="block"><mrow><msub><mi>N</mi><mi>k</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mo>max</mo><mo>(</mo><mn>1</mn><mo>,</mo><mtext>servings</mtext><mo>)</mo></mrow></mfrac><munder><mo>∑</mo><mi>i</mi></munder><mfrac><msub><mi>g</mi><mi>i</mi></msub><mn>100</mn></mfrac><mo>·</mo><msub><mi>n</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow></msub></mrow></math><span class="cap">src/nutrition.ts: snapshotProduct, recipeNutrition. k runs over calories, protein, carbs, fat, saturated fat, fiber, sugar, sodium.</span></div>
+      <p><b>Macro coverage</b> is the share of required ingredients whose source had calories, protein, carbs and fat all present. The build rejects any catalog recipe below 100% coverage. Where a reference lacks a minor nutrient (say sugar), it is stored as 0 and a note says so.</p>
+      <p>Planner recipes work the same way but per reference serving: an ingredient with reference weight <i>r</i> grams and nutrition <i>n</i> contributes <i>n</i> · <i>g</i>/<i>r</i>.</p>
+      <h3>How catalog portions are sized</h3>
+      <p>Each catalog meal starts from a base ingredient list and is scaled to a calorie target when the catalog loads. The target depends on the meal’s position <i>j</i> in the list, spread out with a coprime step so the three bands don’t clump by cuisine:</p>
+      <div class="eq"><math display="block"><mrow><mi>ρ</mi><mo>=</mo><mo>(</mo><mn>37</mn><mi>j</mi><mo>)</mo><mspace width="0.3em"/><mo>mod</mo><mspace width="0.3em"/><mn>100</mn><mspace width="2em"/><mi>T</mi><mo>=</mo><mrow><mo>{</mo><mtable><mtr><mtd><mn>850</mn></mtd><mtd><mi>ρ</mi><mo>&lt;</mo><mn>20</mn></mtd></mtr><mtr><mtd><mn>1000</mn></mtd><mtd><mi>ρ</mi><mo>&lt;</mo><mn>55</mn><mtext> or </mtext><mi>j</mi><mo>≥</mo><mn>100</mn></mtd></mtr><mtr><mtd><mn>1150</mn></mtd><mtd><mtext>otherwise</mtext></mtd></mtr></mtable></mrow></mrow></math><span class="cap">src/catalog.ts: balancedItems. Meals past the 100th all target 1,000 kcal, which caps the high band at 45.</span></div>
+      <ol class="steps">
+        <li><b>Season.</b> Add cuisine-based seasoning (6 g of a spice blend, plus lemon or hot sauce for some cuisines) and subtract its calories from the target.</li>
+        <li><b>Scale.</b> Multiply every base ingredient by <i>s</i> = (target − seasoning kcal) / base kcal.</li>
+        <li><b>Round to real amounts.</b> Countable items snap to whole units (an egg is 50 g, a pita 60 g, a large tortilla 56 g, a garlic clove 3 g…); spices, oil and lemon round to whole grams; everything else to the nearest 5 g (minimum 5 g).</li>
+        <li><b>Trim overshoot.</b> If the plate is more than 20 kcal over target, scale the adjustable ingredients down, but never below half their calories.</li>
+        <li><b>Cap the mass.</b> A plate over 1,000 g (except broth stews) is shrunk to about 1 kg, keeping seasonings fixed.</li>
+        <li><b>Top up with oil.</b> If it is still more than 20 kcal short, add olive oil: grams = max(3, gap ÷ 8.84), since olive oil is about 884 kcal per 100 g.</li>
+      </ol>
+      <div class="eq"><math display="block"><mrow><mi>s</mi><mo>=</mo><mfrac><mrow><mo>max</mo><mo>(</mo><mn>100</mn><mo>,</mo><mi>T</mi><mo>−</mo><msub><mi>E</mi><mtext>season</mtext></msub><mo>)</mo></mrow><msub><mi>E</mi><mtext>base</mtext></msub></mfrac><mspace width="2em"/><msub><mi>g</mi><mtext>oil</mtext></msub><mo>=</mo><mo>max</mo><mo>(</mo><mn>3</mn><mo>,</mo><mtext>round</mtext><mo>(</mo><mfrac><mrow><mi>T</mi><mo>−</mo><mi>E</mi></mrow><mn>8.84</mn></mfrac><mo>)</mo><mo>)</mo></mrow></math><span class="cap">E is the plate’s current calories. The build then fails any plate outside 800–1,300 kcal, any duplicate ingredient, and any breakfast-style recipe.</span></div>
+      <p>Result: 23 plates in 800–899, 46 in 900–1,099 and 45 at 1,100+ kcal.</p>
+      <h3>Kitchen amounts</h3>
+      <p>Grams are converted to familiar units by fixed weights: cooked basmati rice 165 g per cup, cooked pasta 140 g, cooked lentils 198 g, drained beans 180 g, sauces and broths 240 g per cup, olive oil 14 g per tbsp (4.5 g per tsp under 14 g), spice blends 3 g per tsp. Countable items show whole units; other quantities round to quarters, or eighths for cup measures. The gram weight is always shown too.</p>
+      <h3>Planner ledgers</h3>
+      <p>A day’s ledger sums the nutrition of its recipe slots. Eat-out slots are left out and mark the day as a flex day; empty slots count as open. Each ledger row (calories, protein, carbs, fat, fiber) is compared with the planner’s built-in daily target <i>T</i>, shown at the top of the Week view:</p>
+      <div class="eq"><math display="block"><mrow><mtext>tone</mtext><mo>=</mo><mrow><mo>{</mo><mtable><mtr><mtd><mtext>under</mtext></mtd><mtd><mi>a</mi><mo>/</mo><mi>T</mi><mo>&lt;</mo><mn>0.95</mn></mtd></mtr><mtr><mtd><mtext>over</mtext></mtd><mtd><mi>a</mi><mo>/</mo><mi>T</mi><mo>&gt;</mo><mn>1.05</mn></mtd></mtr><mtr><mtd><mtext>on target</mtext></mtd><mtd><mtext>otherwise</mtext></mtd></mtr></mtable></mrow></mrow></math><span class="cap">src/planner/macros.ts: ledgerTone, a ±5% band.</span></div>
+      <div class="eq"><math display="block"><mrow><mtext>week total</mtext><mo>=</mo><munderover><mo>∑</mo><mrow><mi>d</mi><mo>=</mo><mn>1</mn></mrow><mn>7</mn></munderover><msub><mi>L</mi><mi>d</mi></msub><mspace width="2em"/><mtext>planned-day average</mtext><mo>=</mo><mfrac><mrow><msub><mo>∑</mo><mrow><mi>d</mi><mo>∉</mo><mtext>flex</mtext></mrow></msub><msub><mi>L</mi><mi>d</mi></msub></mrow><mrow><mo>max</mo><mo>(</mo><mn>1</mn><mo>,</mo><mo>#</mo><mtext>non-flex days</mtext><mo>)</mo></mrow></mfrac></mrow></math><span class="cap">The header also shows how many of the logged calories come from ingredients marked estimated.</span></div>
+      <p>The week’s grocery list merges identical ingredient names across all slots. When every use has a gram weight, the grams are added (“1,240 g this week”); otherwise the amount labels are joined.</p>
+    </section>
+
+    <section id="sources">
+      <h2>Where the data comes from</h2>
+      <div class="tbl"><table>
+        <thead><tr><th>Data</th><th>Source</th><th>Updated</th></tr></thead>
+        <tbody>
+          <tr><td>Catalog ingredient nutrition</td><td>USDA FoodData Central values (with FDC IDs where cited) or typical reference values, per 100 g.</td><td>Static in <code>src/catalog.ts</code>; dated August 2026.</td></tr>
+          <tr><td>Planner ingredients</td><td>51 records from product labels and USDA entries, each with its source and a note on any missing nutrient.</td><td>Static in <code>src/planner/ingredients.ts</code>.</td></tr>
+          <tr><td>Buying guides</td><td>Editorial notes: section, package size, budget and preferred picks, storage, label checks.</td><td>Static in <code>src/grocery.ts</code>; reviewed August 2026.</td></tr>
+          <tr><td>Store links</td><td>Search URLs built from the guide’s search phrase for H-E-B, Walmart and Instacart.</td><td>Built on the fly; nothing is fetched or scraped.</td></tr>
+          <tr><td>Photos</td><td>30 freely licensed images from Wikimedia Commons, each credited with artist and license.</td><td>Bundled in <code>public/plates/</code>.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="note"><b>No live services needed</b><p>The catalog, search and math all ship with the page and work offline. Only optional sync talks to a server.</p></div>
+    </section>
+
+    <section id="architecture">
+      <h2>How it works</h2>
+      <div class="flow">
+        <div class="step"><span class="k">Build</span><b>Static catalog</b><span>Recipes are generated and validated in code.</span></div>
+        <div class="arrow"></div>
+        <div class="step"><span class="k">UI</span><b>React + Vite</b><span>Hash routes: #/week, #/browse, #/saved, #/grocery, #/settings, #/recipe/&lt;id&gt;.</span></div>
+        <div class="arrow"></div>
+        <div class="step"><span class="k">Device</span><b>IndexedDB + localStorage</b><span>Saved recipes, week plan, checklist, settings.</span></div>
+        <div class="arrow"></div>
+        <div class="step"><span class="k">Optional</span><b>Firestore vault</b><span>One whole-state document.</span></div>
+      </div>
+      <h3>What is stored</h3>
+      <dl class="kv">
+        <dt><code>recipes-local-v1</code></dt><dd>IndexedDB database with the current state.</dd>
+        <dt><code>recipes-state-v1</code></dt><dd>localStorage copy of the same state.</dd>
+        <dt><code>recipes-client-id-v1</code></dt><dd>A random ID for this browser, used to break sync ties.</dd>
+        <dt><code>recipes-recovery-v1-…</code></dt><dd>A copy of unreadable stored data, kept before it is replaced.</dd>
+      </dl>
+      <p>Saved recipes are stored as full copies, so a saved meal keeps working even if the catalog changes. The week plan is stored inside the same state as a special record.</p>
+      <h3>Sync rule</h3>
+      <p>Signed in, the whole state is one Firestore document. Each change gets a revision time that is the later of the wall clock and the previous revision + 1 ms, so revisions only move forward. Two states compare by revision time, then by client ID, then by their canonical JSON; the larger wins. On first contact, an automatically created empty local state never overwrites the cloud.</p>
+    </section>
+
+    <section id="privacy">
+      <h2>Data and privacy</h2>
+      <div class="grid">
+        <div class="card"><div class="ico">💾</div><h4>Local by default</h4><p>Without sign-in, everything stays in this browser.</p></div>
+        <div class="card"><div class="ico">🔐</div><h4>Private sync</h4><p>Optional Google sign-in. Only provisioned accounts reach the owner’s vault; others are refused.</p></div>
+        <div class="card"><div class="ico">↗️</div><h4>Store links</h4><p>Opening a retailer search sends only that search phrase to the retailer.</p></div>
+        <div class="card"><div class="ico">📦</div><h4>Backups</h4><p>Export saves a JSON file; import replaces this device’s data after a confirm.</p></div>
+      </div>
+      <p>Clearing local data is blocked while signed in and not yet synced, so you can’t lose unsynced changes by accident. Nutrition notes are informational, not medical or allergy advice; always check the current package label.</p>
+    </section>
+
+    <section id="dev">
+      <h2>Deploy and development</h2>
+      <dl class="kv">
+        <dt>Stack</dt><dd>React 18, TypeScript, Vite 6, Firebase 12, Vitest.</dd>
+        <dt>Base path</dt><dd><code>/recipes/</code></dd>
+        <dt>Tests</dt><dd>12 unit test files (catalog rules, nutrition, search, swipe, planner, grocery, store, sync) plus a Firestore rules test in the emulator.</dd>
+      </dl>
+      <pre>npm ci
+npm test
+npm run test:rules   # Firestore emulator; needs Java
+npm run typecheck
+npm run build</pre>
+      <div class="flow">
+        <div class="step"><span class="k">1</span><b>Push to main</b><span>Or run manually.</span></div>
+        <div class="arrow"></div>
+        <div class="step"><span class="k">2</span><b>Verify</b><span>Tests, rules tests, typecheck, build.</span></div>
+        <div class="arrow"></div>
+        <div class="step"><span class="k">3</span><b>Validate artifact</b><span>Icons, manifest scope, /recipes/ paths, service worker.</span></div>
+        <div class="arrow"></div>
+        <div class="step"><span class="k">4</span><b>GitHub Pages</b><span>harsh.bet/recipes/</span></div>
+      </div>
+    </section>
+
+    <section id="limits">
+      <h2>Limits and FAQ</h2>
+      <ul>
+        <li>Values are typical references, not your exact package. Brands vary, especially cheese, tortillas and sauces.</li>
+        <li>“Budget default” describes a usually economical format, not a guaranteed lowest current price.</li>
+        <li>Instacart’s recipe API needs private server credentials, so only plain search links are offered.</li>
+        <li>The photo on a recipe is a similar dish, not that exact recipe.</li>
+        <li>Planner meals are not held to the catalog’s 800 kcal minimum; breakfasts and snacks are sized for the planner.</li>
+      </ul>
+      <details class="faq"><summary>Why are some minor nutrients 0?</summary><p>Some references don’t list them. They are stored as 0 and a note on the ingredient says which ones are missing.</p></details>
+      <details class="faq"><summary>Why is paneer different in the planner and the catalog?</summary><p>The catalog uses a USDA paneer entry; the planner uses a separate full-fat estimate. The catalog card notes that the two aren’t interchangeable.</p></details>
+      <details class="faq"><summary>Do I need an account?</summary><p>No. Sign-in only syncs your saved meals, plan and list across devices.</p></details>
+    </section>
+  </main>
+</div>
+
+<footer><div class="in">
+  <span>Recipes · harsh.bet</span>
+  <a href="../">Back to Recipes</a>
+  <a href="https://github.com/Harsh4873/recipes">Source on GitHub</a>
+</div></footer>
+
+<script>
+(function(){
+  var nav=document.querySelector('nav.toc details'),secs=[].slice.call(document.querySelectorAll('main section[id]'));
+  secs.forEach(function(s,i){
+    var h=s.querySelector('h2');if(!h)return;
+    if(!h.querySelector('.n')){var n=document.createElement('span');n.className='n';n.textContent=String(i+1).padStart(2,'0');h.prepend(n)}
+    var a=document.createElement('a');a.href='#'+s.id;a.textContent=h.textContent.replace(/^\d+/,'').trim();nav.appendChild(a);
+  });
+  if(matchMedia('(max-width:900px)').matches)nav.open=false;
+  nav.addEventListener('click',function(e){if(e.target.tagName==='A'&&matchMedia('(max-width:900px)').matches)nav.open=false});
+  var links=[].slice.call(nav.querySelectorAll('a'));
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(l){l.classList.toggle('on',l.getAttribute('href')==='#'+e.target.id)})}})},{rootMargin:'-20% 0px -70% 0px'});
+    secs.forEach(function(s){io.observe(s)});
+  }
+})();
+</script>
+</body>
+</html>
