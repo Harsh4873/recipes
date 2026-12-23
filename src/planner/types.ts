@@ -31,9 +31,19 @@ export interface DayPlan {
   readonly slots: Readonly<Record<MealSlotId, MealSlot>>;
 }
 
+export interface DailyTargets {
+  readonly calories: number;
+  readonly proteinG: number;
+  readonly carbsG: number;
+  readonly fatG: number;
+  readonly fiberG: number;
+}
+
 export interface WeekPlan {
   readonly weekStart: string;
   readonly days: readonly DayPlan[];
+  /** Personal daily goals. Missing means the defaults in macros.ts. */
+  readonly targets?: DailyTargets;
 }
 
 export function recipeSlot(recipeId: string, suggestion = false): RecipeSlot {

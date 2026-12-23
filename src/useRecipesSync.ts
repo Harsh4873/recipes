@@ -235,7 +235,7 @@ export class RecipesSyncSafetyTracker {
       throw new Error('A previous recipe sync write failed. Keep this tab signed in, reconnect, and try again after Recipes shows Synced.');
     }
     if (this.bootstrap !== 'confirmed') {
-      throw new Error('Recipes could not confirm this owner vault with the server. Keep this tab signed in, reconnect, and try again.');
+      throw new Error('Couldn’t confirm the last sync. Stay signed in, reconnect, and try again.');
     }
     const revision = recipesRevisionFingerprint(state);
     if (this.acknowledgedServerRevision !== revision) {
@@ -279,11 +279,11 @@ function online(): boolean {
 
 function friendlySyncError(error: unknown): string {
   const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : '';
-  if (code.includes('popup-closed-by-user')) return 'Sign-in was cancelled. Your local recipe workspace is unchanged.';
+  if (code.includes('popup-closed-by-user')) return 'Sign-in was cancelled.';
   if (code.includes('popup-blocked')) return 'Allow the Google sign-in window, then try again.';
-  if (code.includes('permission-denied')) return 'Recipes could not access this account’s private owner vault. Your local data is still safe.';
-  if (code.includes('unavailable') || !online()) return 'You are offline. Changes stay on this device and will sync after reconnection.';
-  return error instanceof Error ? error.message : 'Recipes could not finish syncing. Your local data is still safe.';
+  if (code.includes('permission-denied')) return 'Sync is only set up for the site owner. What you save here stays in this browser.';
+  if (code.includes('unavailable') || !online()) return 'You are offline. You’re offline. Changes sync when you reconnect.';
+  return error instanceof Error ? error.message : 'Sync didn’t finish. Your data in this browser is safe.';
 }
 
 function makeTabId(): string {
@@ -387,7 +387,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
       }
       setStatus(online() ? 'synced' : 'offline');
       setLastSyncedAt(current.updatedAt);
-      setMessage(online() ? undefined : 'Changes are saved here and will sync automatically when this device reconnects.');
+      setMessage(online() ? undefined : 'You’re offline. Changes sync when you reconnect.');
     }
 
     function trackWrite(promise: Promise<unknown>, state: RecipesState): Promise<void> {
@@ -395,7 +395,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
       syncSafetyRef.current.beginWrite(state);
       if (online()) setStatus('syncing');
       else setStatus('offline');
-      setMessage(online() ? undefined : 'Changes are saved here and queued for sync.');
+      setMessage(online() ? undefined : 'You’re offline. Changes sync when you reconnect.');
 
       const tracked = promise.then(() => {
         pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
@@ -449,7 +449,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
 
       if (!online() || snapshotFromCache) {
         setStatus('offline');
-        setMessage('Showing the latest recipe workspace available on this device.');
+        setMessage('Showing the copy saved on this device.');
       } else if (hasPendingWrites || pendingWritesRef.current > 0) {
         setStatus('syncing');
         setMessage(undefined);
@@ -467,7 +467,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
           if (!snapshot.exists()) {
             if (!online() || snapshot.metadata.fromCache) {
               setStatus('offline');
-              setMessage('Cloud data is unavailable right now; this device copy remains safe.');
+              setMessage('Can’t reach sync right now. Your data on this device is safe.');
             }
             return;
           }
@@ -515,7 +515,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
       const requireServer = online();
       syncSafetyRef.current.markBootstrapStarted();
       setStatus(requireServer ? 'syncing' : 'offline');
-      setMessage(requireServer ? undefined : 'Showing saved data while offline. Cloud writes are paused until reconnect.');
+      setMessage(requireServer ? undefined : 'You’re offline. Changes sync when you reconnect.');
       try {
         const cloud = await readCloud(id, requireServer);
         if (disposed || sequence !== bootstrapSequence || activeVaultId !== id) return;
@@ -595,7 +595,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
         if (!authUser) {
           setStatus(online() ? 'signed-out' : 'offline');
           setMessage(online()
-            ? 'Sign in with Google to sync this private workspace.'
+            ? undefined
             : 'You are offline. Saved recipes and your grocery list still work.');
           return;
         }
@@ -609,14 +609,14 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
       writesEnabled = false;
       syncSafetyRef.current.markBootstrapStarted();
       setStatus('offline');
-      setMessage('Changes stay on this device and will sync after reconnection.');
+      setMessage('You’re offline. Changes sync when you reconnect.');
     }
 
     function handleOnline(): void {
       const authUser = candidateUserRef.current ?? firebaseAuth.currentUser;
       if (!authUser) {
         setStatus('signed-out');
-        setMessage('Sign in with Google to sync this private workspace.');
+        setMessage(undefined);
         return;
       }
       if (!activeVaultId) {
@@ -657,7 +657,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
   const signIn = useCallback(async () => {
     if (!online()) {
       setStatus('offline');
-      setMessage('Connect to the internet for Google sign-in. Your local workspace remains available.');
+      setMessage('You’re offline. Connect to sign in.');
       return;
     }
     setStatus('syncing');
@@ -679,29 +679,29 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
     // vault is resolved and the exact current state can be server-confirmed.
     if (!activeUserRef.current) {
       setStatus('action-needed');
-      setMessage('Recipes has not confirmed this account’s owner vault. Keep this session signed in, restore vault access, then try again.');
+      setMessage('Couldn’t confirm this account. Stay signed in and try again.');
       return;
     }
     const confirmedVaultId = vaultId;
     if (!confirmedVaultId) {
       setStatus('action-needed');
-      setMessage('Recipes is still resolving the private owner vault. Keep this session signed in and try again after sync finishes.');
+      setMessage('Still syncing. Try again in a moment.');
       return;
     }
     if (!online()) {
       setStatus('action-needed');
-      setMessage('Reconnect before signing out so every pending recipe change can reach the cloud.');
+      setMessage('Reconnect before signing out so your latest changes sync.');
       return;
     }
     if (await otherTabsOpenRef.current()) {
       setStatus('action-needed');
-      setMessage('Close other open Recipes tabs, then sign out again so every private cache can be removed safely.');
+      setMessage('Close other Recipes tabs, then sign out again.');
       return;
     }
 
     setSigningOut(true);
     setStatus('syncing');
-    setMessage('Finishing pending writes before removing this device’s private copy…');
+    setMessage('Finishing sync before signing out…');
     let authSessionEnded = false;
     try {
       await finishRecipesSafeSignOut({
@@ -745,7 +745,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
               await store.flushLocalWrites();
               if (cancelled) return;
               const local = localStateRef.current;
-              if (!local) throw new Error('Recipes could not read the latest local workspace. Keep this tab signed in and try again.');
+              if (!local) throw new Error('Couldn’t read the copy saved in this browser. Stay signed in and try again.');
               syncSafetyRef.current.noteLocalState(local);
 
               const before = await getDocFromServer(doc(recipesFirestore, RECIPES_VAULT_COLLECTION, confirmedVaultId));
@@ -785,7 +785,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
               const confirmed = parseRecipesVaultDocument(after.data()).state;
               syncSafetyRef.current.acknowledgeServerState(confirmed);
               const latest = localStateRef.current;
-              if (!latest) throw new Error('Recipes could not read the latest local workspace. Keep this tab signed in and try again.');
+              if (!latest) throw new Error('Couldn’t read the copy saved in this browser. Stay signed in and try again.');
               syncSafetyRef.current.noteLocalState(latest);
               if (stableStringify(latest) !== stableStringify(target)) continue;
               if (stableStringify(confirmed) !== stableStringify(target)) {
@@ -814,7 +814,7 @@ export function useRecipesSync(store: RecipesStore): RecipesSync {
         },
         signOutAuth: async () => {
           const latest = localStateRef.current;
-          if (!latest) throw new Error('Recipes could not read the latest local workspace. Keep this tab signed in and try again.');
+          if (!latest) throw new Error('Couldn’t read the copy saved in this browser. Stay signed in and try again.');
           syncSafetyRef.current.assertLatestServerAcknowledged(latest);
           await firebaseSignOut(firebaseAuth);
           authSessionEnded = true;

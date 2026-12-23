@@ -1,6 +1,7 @@
 import { classifyVegetarian, containsBlockedDietTerm } from './diet';
 import { groceryGuideForProductId } from './grocery';
 import type { Nutrition, Product, ProductProvenance, Recipe, RecipeIngredient } from './model';
+import { methodSteps, plateSummary, type Method } from './method';
 import { hasCompleteCoreMacros, NUTRITION_KEYS, recipeNutrition, snapshotProduct } from './nutrition';
 
 const CATALOG_DATE = '2026-08-22T00:00:00.000Z';
@@ -133,7 +134,6 @@ export const STARTER_PRODUCTS: readonly Product[] = Object.freeze([
 
 const productMap = new Map(STARTER_PRODUCTS.map((product) => [product.id, product]));
 type IngredientTuple = readonly [productId: string, grams: number];
-type Method = 'curry' | 'bowl' | 'wrap' | 'skillet' | 'pasta' | 'bake' | 'stew' | 'tray';
 
 interface MealSpec {
   readonly id: string; readonly title: string; readonly cuisine: string; readonly protein: string;
@@ -153,7 +153,7 @@ function kitchenQuantity(value: number, subdivisions = 4): string {
   const fraction = remainder === 0 ? '' : `${common / factor}/${divisor / factor}`;
   return [whole > 0 ? String(whole) : '', fraction].filter(Boolean).join(' ');
 }
-function amountLabel(productId: string, grams: number): string {
+export function amountLabelFor(productId: string, grams: number): string {
   const id = productId.replace('starter:', '');
   const unit = (singular: string, plural: string, divisor: number, subdivisions = 4) => {
     const quantity = kitchenQuantity(grams / divisor, subdivisions);
@@ -166,7 +166,7 @@ function amountLabel(productId: string, grams: number): string {
   if (id === 'soy-sauce') return unit('tbsp', 'tbsp', 15);
   if (id === 'hot-sauce') return unit('tbsp', 'tbsp', 15);
   if (id === 'lemon') return unit('tbsp juice', 'tbsp juice', 15);
-  if (['curry-powder', 'garam-masala', 'taco-seasoning', 'italian-seasoning', 'shawarma-seasoning', 'cajun-seasoning', 'berbere-seasoning', 'ras-el-hanout', 'jerk-seasoning', 'smoked-paprika'].includes(id)) return unit('tsp', 'tsp', 3);
+  if (['curry-powder', 'garam-masala', 'taco-seasoning', 'italian-seasoning', 'shawarma-seasoning', 'cajun-seasoning', 'berbere-seasoning', 'ras-el-hanout', 'jerk-seasoning', 'smoked-paprika'].includes(id)) return grams < 18 ? unit('tsp', 'tsp', 3) : unit('tbsp', 'tbsp', 9);
   if (id === 'garlic') return unit('clove', 'cloves', 3, 1);
   if (id === 'ginger') return unit('tsp grated', 'tsp grated', 5);
   if (id === 'whole-wheat-tortilla') return unit('large whole-wheat tortilla', 'large whole-wheat tortillas', 56, 1);
@@ -193,7 +193,7 @@ function ingredient([id, grams]: IngredientTuple): RecipeIngredient {
   if (!product) throw new Error(`Unknown starter product: ${id}`);
   if (!groceryGuideForProductId(product.id)) throw new Error(`Missing grocery guide for ${product.id}`);
   if (!Number.isFinite(grams) || grams <= 0) throw new Error(`Invalid gram quantity for ${product.id}`);
-  return { id: `ingredient:${product.id}`, productId: product.id, name: product.name, amountLabel: amountLabel(product.id, grams), optional: false, snapshot: snapshotProduct(product, grams / 100) };
+  return { id: `ingredient:${product.id}`, productId: product.id, name: product.name, amountLabel: amountLabelFor(product.id, grams), optional: false, snapshot: snapshotProduct(product, grams / 100) };
 }
 
 const I = (productId: string, grams: number): IngredientTuple => [productId, grams];
@@ -297,354 +297,8 @@ function balancedItems(spec: MealSpec, index: number): IngredientTuple[] {
 }
 
 function keyOf(item: RecipeIngredient): string { return item.productId?.replace('starter:', '') ?? ''; }
-function described(item: RecipeIngredient): string {
-  const key = keyOf(item);
-  if (key === 'eggs' || FLATBREAD_IDS.has(key)) return item.amountLabel;
-  const name = `${item.name[0].toLowerCase()}${item.name.slice(1)}`;
-  return item.amountLabel.includes('(')
-    ? item.amountLabel.replace(/\s+\(([^)]+)\)$/, ` ${name} ($1)`)
-    : `${item.amountLabel} ${name}`;
-}
-function describedList(items: readonly RecipeIngredient[]): string {
-  return clauseList(items.map(described));
-}
-function clauseList(values: readonly string[]): string {
-  if (values.length <= 1) return values[0] ?? '';
-  if (values.length === 2) return `${values[0]} and ${values[1]}`;
-  return `${values.slice(0, -1).join(', ')}, and ${values.at(-1)}`;
-}
-function nameList(items: readonly RecipeIngredient[]): string {
-  const names = items.map((item) => item.name);
-  if (names.length <= 1) return names[0] ?? '';
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
-}
-function selected(ingredients: readonly RecipeIngredient[], ids: ReadonlySet<string>): RecipeIngredient[] {
-  return ingredients.filter((item) => ids.has(keyOf(item)));
-}
-
-const GRAIN_IDS = new Set(['basmati-rice', 'brown-rice', 'quinoa', 'pasta']);
-const FLATBREAD_IDS = new Set(['whole-wheat-tortilla', 'fajita-tortillas', 'corn-tortillas', 'naan', 'paratha', 'pita']);
-const POTATO_IDS = new Set(['potato', 'sweet-potato']);
-const LEGUME_IDS = new Set(['chickpeas', 'black-beans', 'kidney-beans', 'pinto-beans', 'lentils', 'red-lentils', 'chana-dal', 'urad-dal']);
-const COLD_IDS = new Set(['greek-yogurt', 'hummus', 'salsa', 'hot-sauce', 'lemon']);
-const OVEN_OUT_IDS = new Set(['basmati-rice', 'brown-rice', 'quinoa', 'pasta', 'vegetable-broth', 'coconut-milk', 'hummus', 'salsa', 'greek-yogurt']);
-const WET_IDS = new Set(['tomato-paste', 'tomato-sauce', 'coconut-milk', 'peanut-butter', 'soy-sauce', 'vegetable-broth']);
-const CHEESE_IDS = new Set(['cottage-cheese', 'cheddar', 'mozzarella']);
-const ROASTABLE_IDS = new Set(['tofu-firm', 'paneer', 'tempeh', 'seitan', 'chickpeas', 'broccoli', 'mixed-vegetables', 'spinach', 'green-peas', 'onion', 'bell-pepper', 'mushrooms', 'garlic', 'ginger', 'tomato', 'potato', 'sweet-potato']);
-
-function legumePreparation(legumes: readonly RecipeIngredient[]): string {
-  const listed = describedList(legumes);
-  const kidney = legumes.some((item) => keyOf(item) === 'kidney-beans')
-    ? ' Dry kidney beans need a separate cook before this recipe: soak at least 5 hours, discard the soaking water, briskly boil in fresh water for at least 10 minutes, then simmer until tender. Canned kidney beans are already fully cooked, so drain, rinse, and heat them through.'
-    : '';
-  return `Treat ${listed} as a cooked, drained weight, matching the plate total. If the package is canned or already prepared, including vegetarian refried beans, drain and rinse when there is canning liquid, then heat through. If the package is dry, cook it by the package directions until you have this cooked amount before the rest of the recipe starts. Do not measure the listed grams as dry weight.${kidney}`;
-}
-
-function preparationSteps(ingredients: readonly RecipeIngredient[]): string[] {
-  const steps: string[] = [];
-  const grains = selected(ingredients, GRAIN_IDS);
-  const dryPasta = ingredients.filter((item) => keyOf(item) === 'chickpea-pasta');
-  const potatoes = selected(ingredients, POTATO_IDS);
-  const legumes = selected(ingredients, LEGUME_IDS);
-  const tofu = ingredients.filter((item) => keyOf(item) === 'tofu-firm');
-  const cutProteins = ingredients.filter((item) => ['paneer', 'tempeh', 'seitan'].includes(keyOf(item)));
-  const edamame = ingredients.filter((item) => keyOf(item) === 'edamame');
-  if (grains.length > 0) steps.push(`Use ${describedList(grains)} as the cooked target: if starting from a dry package, follow its directions to produce that cooked amount; if using pre-cooked food, reheat it covered for 4 to 5 minutes. Do not boil the listed cooked portion again.`);
-  if (dryPasta.length > 0) steps.push(`Boil the ${describedList(dryPasta)} in water according to its package timing, then drain it.`);
-  if (potatoes.length > 0) steps.push(`Cut the ${describedList(potatoes)} into 2 cm pieces and microwave them covered with a splash of water for 6 to 9 minutes, until fork-tender.`);
-  if (legumes.length > 0) steps.push(legumePreparation(legumes));
-  if (tofu.length > 0) steps.push(`Press the ${describedList(tofu)} dry for 10 minutes, then cut it into 2 cm cubes.`);
-  if (cutProteins.length > 0) steps.push(`Cut the ${describedList(cutProteins)} into even bite-size pieces.`);
-  if (edamame.length > 0) steps.push(`Boil the ${describedList(edamame)} for 4 to 5 minutes until hot and tender, then drain it.`);
-  return steps;
-}
-
-function eggStep(ingredients: readonly RecipeIngredient[], title: string): string | undefined {
-  const eggs = ingredients.filter((item) => keyOf(item) === 'eggs');
-  if (eggs.length === 0) return undefined;
-  if (title.toLowerCase().includes('salad pitas')) return `Hard-boil the ${describedList(eggs)} for 10 to 12 minutes, chill in cold water, peel, and chop; the yolks must be fully set.`;
-  if (title.toLowerCase().includes('burger')) return undefined;
-  return `Beat the ${describedList(eggs)}, cook in a nonstick skillet until no liquid egg remains and the center reaches 160°F / 71°C, then set aside.`;
-}
-
-function coldFinishPhrase(ingredients: readonly RecipeIngredient[]): string {
-  const cold = selected(ingredients, COLD_IDS);
-  if (cold.length === 0) return 'let the finished meal stand off the heat for 2 minutes before serving';
-  const hasYogurt = cold.some((item) => keyOf(item) === 'greek-yogurt');
-  const hasSauce = cold.some((item) => keyOf(item) === 'salsa' || keyOf(item) === 'hot-sauce' || keyOf(item) === 'hummus');
-  const reasons = [
-    hasYogurt ? 'yogurt stays smooth' : '',
-    hasSauce ? 'fresh sauces keep their flavor' : '',
-  ].filter(Boolean);
-  const because = reasons.length > 0 ? `so ${reasons.join(' and ')}` : 'so it stays fresh';
-  return `add ${describedList(cold)} only after the hot components leave the heat, ${because}`;
-}
-function coldFinish(ingredients: readonly RecipeIngredient[]): string {
-  const phrase = coldFinishPhrase(ingredients);
-  return `${phrase[0].toUpperCase()}${phrase.slice(1)}.`;
-}
-
-function specialShapeSteps(spec: MealSpec, ingredients: readonly RecipeIngredient[]): string[] | undefined {
-  const title = spec.title.toLowerCase();
-  const items = (...ids: string[]) => ingredients.filter((item) => ids.includes(keyOf(item)));
-  const omit = (ids: ReadonlySet<string>) => ingredients.filter((item) => !ids.has(keyOf(item)));
-  const flatbreads = ingredients.filter((item) => FLATBREAD_IDS.has(keyOf(item)));
-  const cheeses = selected(ingredients, CHEESE_IDS);
-  const cold = selected(ingredients, COLD_IDS);
-  if (spec.id === 'black-bean-burger-plate') {
-    const eggs = ingredients.filter((item) => keyOf(item) === 'eggs');
-    return [
-      ...preparationSteps(ingredients),
-      `Mash ${describedList(items('black-beans'))}, then mix with ${describedList(eggs)}, ${describedList(items('onion'))}, and ${describedList(items('smoked-paprika'))}; shape two compact patties.`,
-      `Cook the patties in ${describedList(items('olive-oil'))} for 5 to 6 minutes per side, until firm and the egg-bound centers reach 160°F / 71°C.`,
-      `Toast ${describedList(items('pita'))}, melt ${describedList(items('cheddar'))} over the patties, and serve with the fork-tender ${describedList(items('potato'))}.`,
-      `Spoon ${describedList(items('salsa'))} over the plated burger and potatoes.`,
-    ];
-  }
-  if (spec.id === 'enchilada-quinoa-casserole') {
-    return [
-      'Heat the oven to 400°F / 205°C and line a baking dish.',
-      ...preparationSteps(ingredients),
-      `Stir ${describedList(items('quinoa', 'black-beans', 'taco-seasoning'))} together for the filling, and cut ${describedList(items('corn-tortillas'))} into wide strips.`,
-      `Layer ${describedList(items('tomato-sauce'))}, the tortilla strips, the filling, and ${describedList(items('cheddar'))}; repeat until the dish is full.`,
-      `Bake for 20 minutes until steaming, rest for 5 minutes, then spoon on ${describedList(items('salsa'))}.`,
-    ];
-  }
-  if (title.includes('enchilada')) {
-    const sauce = items('tomato-sauce');
-    const salsa = items('salsa');
-    const held = new Set<string>([...FLATBREAD_IDS, ...CHEESE_IDS, 'salsa', 'tomato-sauce', ...COLD_IDS]);
-    const filling = omit(held);
-    return [
-      sauce.length > 0
-        ? `Heat the oven to 400°F / 205°C and spread ${describedList(sauce)} across the bottom of a baking dish.`
-        : 'Heat the oven to 400°F / 205°C and line a baking dish.',
-      ...preparationSteps(ingredients),
-      filling.length > 0
-        ? `Cook ${describedList(filling)} in a skillet for 6 minutes, until the filling is hot.`
-        : 'Warm the prepared filling in a skillet for 6 minutes.',
-      flatbreads.length > 0
-        ? `Warm ${describedList(flatbreads)}, divide the hot filling among them, roll tightly, and arrange them seam-side down in the sauce.`
-        : 'Spread the hot filling in the baking dish.',
-      cheeses.length > 0
-        ? `Top with ${describedList(cheeses)} and bake for 18 to 20 minutes until the cheese melts.`
-        : 'Bake for 18 to 20 minutes until the center is steaming.',
-      salsa.length > 0
-        ? `Spoon on ${describedList(salsa)} only after the dish leaves the oven.`
-        : 'Rest the enchiladas for 5 minutes before serving.',
-    ];
-  }
-  if (title.includes('stuffed peppers')) {
-    const peppers = items('bell-pepper');
-    const held = new Set<string>(['bell-pepper', ...CHEESE_IDS, ...COLD_IDS]);
-    const filling = omit(held);
-    return [
-      `Heat the oven to 400°F / 205°C; halve ${describedList(peppers)}, remove the seeds, and bake the halves cut-side up for 10 minutes.`,
-      ...preparationSteps(ingredients),
-      `Stir together ${describedList(filling)} to make the filling.`,
-      cheeses.length > 0
-        ? `Pack the filling into the pepper halves, top with ${describedList(cheeses)}, and bake for 15 minutes.`
-        : 'Pack the filling into the pepper halves and bake for 15 minutes.',
-      cold.length > 0
-        ? `Rest for 5 minutes and spoon ${describedList(cold)} over the stuffed peppers.`
-        : 'Rest the stuffed peppers for 5 minutes before serving.',
-    ];
-  }
-  if (title.includes('moussaka')) {
-    return [
-      'Heat the oven to 400°F / 205°C and arrange the fork-tender Potato in an even layer.',
-      ...preparationSteps(ingredients),
-      `Cook ${describedList(items('lentils', 'onion', 'tomato-sauce', 'olive-oil', 'shawarma-seasoning'))} together for 8 minutes.`,
-      `Layer the lentil mixture over ${describedList(items('potato'))}, spread on ${describedList(items('cottage-cheese'))}, and top with ${describedList(items('mozzarella'))}.`,
-      `Bake for 22 to 25 minutes until bubbling, rest for 5 minutes, then finish with ${describedList(items('lemon'))}.`,
-    ];
-  }
-  if (title.includes('shepherd-style')) {
-    return [
-      ...preparationSteps(ingredients),
-      `Mash the fork-tender ${describedList(items('potato'))} with ${describedList(items('cottage-cheese'))} until mostly smooth.`,
-      `Cook ${describedList(items('lentils', 'green-peas', 'onion', 'vegetable-broth', 'olive-oil', 'italian-seasoning'))} in a skillet until thick, about 10 minutes.`,
-      'Spread the lentil filling in a baking dish, cover completely with the potato mash, and bake at 400°F / 205°C for 20 minutes.',
-      'Rest the layered pie for 5 minutes before serving.',
-    ];
-  }
-  if (title.includes('pizza')) {
-    if (spec.id === 'naan-pizza-chickpea-salad') {
-      return [
-        'Heat the oven to 425°F / 220°C and place the measured Naan on a lined sheet pan.',
-        ...preparationSteps(ingredients),
-        `Spread ${describedList(items('tomato-sauce'))} over ${describedList(items('naan'))}, top with ${describedList(items('mozzarella'))}, and sprinkle with ${describedList(items('garam-masala'))}.`,
-        'Bake the naan pizza for 10 to 12 minutes, until the cheese bubbles and the edges are crisp.',
-        `Toss ${describedList(items('chickpeas', 'spinach', 'olive-oil', 'garlic'))} together and serve the warm salad beside the pizza.`,
-      ];
-    }
-    const naan = items('naan');
-    const topping = ingredients.filter((item) => keyOf(item) !== 'naan');
-    return [
-      `Heat the oven to 425°F / 220°C and place ${describedList(naan)} on a lined sheet pan.`,
-      ...preparationSteps(ingredients),
-      `Spread ${describedList(topping)} across the naan in an even layer.`,
-      'Bake the naan pizza for 10 to 12 minutes, until the cheese bubbles and the edges are crisp.',
-      'Rest the baked pizza for 2 minutes, then cut it into wedges and serve.',
-    ];
-  }
-  if (title.includes('pita melts')) {
-    const soup = ingredients.some((item) => keyOf(item) === 'vegetable-broth');
-    const held = new Set<string>([...FLATBREAD_IDS, ...CHEESE_IDS]);
-    const body = omit(held);
-    const pocket = flatbreads.length > 0
-      ? `Heat the oven to 425°F / 220°C and split ${describedList(flatbreads)} into pockets.`
-      : 'Heat the oven to 425°F / 220°C.';
-    if (soup) {
-      return [
-        pocket,
-        ...preparationSteps(ingredients),
-        `Simmer ${describedList(body)} for 12 to 15 minutes so the beans stay in a soupy broth.`,
-        cheeses.length > 0
-          ? `Spoon some of the hot beans into the pita pockets, add ${describedList(cheeses)}, and bake for 6 to 8 minutes until the cheese melts.`
-          : 'Spoon some of the hot beans into the pita pockets and bake for 6 to 8 minutes.',
-        'Ladle the remaining tomato bean soup into a bowl and serve it beside the baked pita melts.',
-      ];
-    }
-    return [
-      pocket,
-      ...preparationSteps(ingredients),
-      body.length > 0
-        ? `Cook ${describedList(body)} in a skillet until hot and fairly dry, about 6 to 8 minutes.`
-        : 'Cook the measured filling in a skillet until hot and fairly dry, about 6 to 8 minutes.',
-      cheeses.length > 0
-        ? `Fill the pita pockets, add ${describedList(cheeses)}, and bake for 6 to 8 minutes until melted.`
-        : 'Fill the pita pockets and bake for 6 to 8 minutes until hot.',
-      'Rest for 2 minutes before serving the crisp pita melts.',
-    ];
-  }
-  if (title.includes('quesadilla') || title.includes('crunchwrap')) {
-    const held = new Set<string>([...FLATBREAD_IDS, ...CHEESE_IDS, ...COLD_IDS]);
-    const filling = omit(held);
-    const parcel = clauseList(['the hot filling', ...cheeses.map(described)]);
-    return [
-      ...preparationSteps(ingredients),
-      filling.length > 0
-        ? `Cook ${describedList(filling)} for 6 to 8 minutes, until the filling is hot.`
-        : 'Warm the prepared filling for 6 to 8 minutes.',
-      flatbreads.length > 0
-        ? `Warm ${describedList(flatbreads)}, divide ${parcel} among them, then fold them closed.`
-        : `Divide ${parcel} into portions.`,
-      cheeses.length > 0
-        ? 'Toast each folded tortilla in a dry skillet for 2 to 3 minutes per side until crisp and the cheese melts.'
-        : 'Toast each folded tortilla in a dry skillet for 2 to 3 minutes per side until crisp.',
-      coldFinish(ingredients),
-    ];
-  }
-  if (title.includes('taco') && flatbreads.length > 0) {
-    const eggs = items('eggs');
-    const grains = selected(ingredients, GRAIN_IDS);
-    const held = new Set<string>([...FLATBREAD_IDS, ...GRAIN_IDS, 'eggs', ...CHEESE_IDS, ...COLD_IDS]);
-    const filling = omit(held);
-    const eggSentence = eggStep(ingredients, spec.title);
-    const withEggs = eggs.length > 0 ? ` and ${describedList(eggs)}` : '';
-    const withCheese = cheeses.length > 0 ? `, then add ${describedList(cheeses)} over low heat so it melts` : '';
-    const finish = coldFinishPhrase(ingredients);
-    return [
-      ...preparationSteps(ingredients),
-      ...(eggSentence ? [eggSentence] : []),
-      filling.length > 0
-        ? `Cook ${describedList(filling)} for 6 to 8 minutes, until the filling is hot.`
-        : 'Warm the prepared filling for 6 to 8 minutes.',
-      `Warm ${describedList(flatbreads)} in a dry skillet for 20 to 30 seconds per side.`,
-      `Fill the warm tortillas with the hot filling${withEggs}${withCheese}.`,
-      grains.length > 0
-        ? `Serve ${describedList(grains)} beside the tacos, and ${finish}.`
-        : coldFinish(ingredients),
-    ];
-  }
-  if (title.includes('loaded potato') || title.includes('chickpea potato')) {
-    const potatoes = selected(ingredients, POTATO_IDS);
-    const held = new Set<string>([...POTATO_IDS, ...CHEESE_IDS, ...COLD_IDS]);
-    const topping = omit(held);
-    return [
-      ...preparationSteps(ingredients),
-      topping.length > 0
-        ? `Cook ${describedList(topping)} in a skillet until steaming.`
-        : 'Warm the prepared topping in a skillet until steaming.',
-      `Pile that hot topping over the fork-tender ${describedList(potatoes)}.`,
-      cheeses.length > 0
-        ? `Add ${describedList(cheeses)} and cover for 2 minutes so it melts.`
-        : 'Cover the potatoes for 2 minutes, then serve.',
-      coldFinish(ingredients),
-    ];
-  }
-  return undefined;
-}
-
-function methodSteps(spec: MealSpec, ingredients: readonly RecipeIngredient[]): readonly string[] {
-  const special = specialShapeSteps(spec, ingredients);
-  if (special) return special;
-  const steps = preparationSteps(ingredients);
-  const egg = eggStep(ingredients, spec.title);
-  if (egg) steps.push(egg);
-  const bases = ingredients.filter((item) => GRAIN_IDS.has(keyOf(item)) || FLATBREAD_IDS.has(keyOf(item)) || POTATO_IDS.has(keyOf(item)) || keyOf(item) === 'chickpea-pasta');
-  const cold = selected(ingredients, COLD_IDS);
-  const wet = selected(ingredients, WET_IDS);
-  const cheese = selected(ingredients, CHEESE_IDS);
-  const oil = ingredients.filter((item) => keyOf(item) === 'olive-oil');
-  const roastable = selected(ingredients, ROASTABLE_IDS);
-  const seasoning = ingredients.filter((item) => SPICE_IDS.has(keyOf(item)));
-  const eggs = ingredients.filter((item) => keyOf(item) === 'eggs');
-  const hot = ingredients.filter((item) => !bases.includes(item) && !cold.includes(item) && !wet.includes(item) && !cheese.includes(item) && !eggs.includes(item));
-
-  if (spec.method === 'tray') {
-    const separateBases = bases.filter((item) => !roastable.includes(item));
-    steps.push(`Heat the oven to 425°F / 220°C; toss ${describedList(roastable)} with ${describedList([...seasoning, ...oil])}, then spread in one layer.`);
-    const keepOut = ingredients.filter((item) => OVEN_OUT_IDS.has(keyOf(item)));
-    const keepOutSentence = keepOut.length > 0 ? ` Keep the ${nameList(keepOut)} out of the oven.` : '';
-    steps.push(`Roast for 20 to 25 minutes, turning the solid ingredients once.${keepOutSentence}`);
-    if (wet.length > 0) steps.push(`Warm ${describedList(wet)} in a small saucepan for 5 minutes to make the serving sauce.`);
-    if (cheese.length > 0) steps.push(`Add ${describedList(cheese)} to the hot solid ingredients after roasting so it softens without drying out.`);
-    steps.push(`Plate the roasted ingredients${separateBases.length > 0 ? ` with ${describedList(separateBases)}` : ''}, then ${coldFinishPhrase(ingredients)}.`);
-  } else if (spec.method === 'bake') {
-    steps.push('Heat the oven to 400°F / 205°C and line a baking dish with parchment.');
-    steps.push(`Cook ${describedList(hot)} in a skillet for 6 to 8 minutes, until every solid ingredient is hot.`);
-    if (wet.length > 0) steps.push(`Stir in ${describedList(wet)} and simmer for 3 minutes.`);
-    steps.push(`Combine the hot filling with ${describedList(bases)} in the baking dish and top with ${describedList(cheese)}.`);
-    steps.push('Bake for 18 to 22 minutes until the center is steaming and the cheese is melted.');
-    steps.push(coldFinish(ingredients));
-  } else if (spec.method === 'wrap') {
-    const flatbreads = bases.filter((item) => FLATBREAD_IDS.has(keyOf(item)));
-    const servedWithWrap = bases.filter((item) => !FLATBREAD_IDS.has(keyOf(item)));
-    if (hot.length > 0) steps.push(`Cook ${describedList(hot)} in a skillet for 6 to 8 minutes, until the filling is hot and fairly dry.`);
-    if (wet.length > 0) steps.push(`Stir ${describedList(wet)} into the filling and cook for 3 minutes, until the excess moisture evaporates.`);
-    if (flatbreads.length > 0) steps.push(`Warm ${describedList(flatbreads)} in a dry skillet for 20 to 30 seconds per side.`);
-    if (cold.length > 0) steps.push(coldFinish(ingredients));
-    const additions = [...servedWithWrap, ...cheese, ...eggs];
-    const parcel = clauseList(['the filling', ...additions.map(described)]);
-    steps.push(flatbreads.length > 0
-      ? `Divide ${parcel} among the warm flatbreads, then fold or roll tightly.`
-      : `Plate ${parcel} and serve while it is hot.`);
-  } else if (spec.method === 'pasta') {
-    steps.push(`Cook ${describedList(hot)} in a wide skillet for 6 minutes, until the solid ingredients are hot.`);
-    if (wet.length > 0) steps.push(`Add ${describedList(wet)} and simmer for 5 minutes to make the sauce.`);
-    const pastaSauce = wet.length > 0 ? 'sauce' : 'skillet';
-    steps.push(`Fold the prepared cooked portion of ${describedList(bases)} into the ${pastaSauce} and reheat for 3 to 4 minutes; do not boil the cooked portion again.`);
-    if (cheese.length > 0) steps.push(`Turn the heat to low and fold in ${describedList(cheese)} until creamy or melted.`);
-    steps.push(coldFinish(ingredients));
-  } else if (spec.method === 'curry' || spec.method === 'stew') {
-    steps.push(`Cook ${describedList(hot)} in a deep skillet over medium heat for 6 minutes.`);
-    if (wet.length > 0) steps.push(`Add ${describedList(wet)} and simmer for 10 to 15 minutes, until every cooked bean is hot and the sauce thickens.`);
-    if (egg) steps.push('Return the fully cooked eggs to the sauce for the final 2 minutes.');
-    if (cheese.length > 0) steps.push(`Turn the heat to low and stir in ${describedList(cheese)}.`);
-    steps.push(`Serve the ${spec.method} with ${describedList(bases)}. ${coldFinish(ingredients)}`);
-  } else {
-    steps.push(`Cook ${describedList(hot)} in a wide skillet for 7 to 9 minutes, until browned and heated through.`);
-    if (wet.length > 0) steps.push(`Stir in ${describedList(wet)} and simmer for 3 to 5 minutes.`);
-    if (egg) steps.push('Return the fully cooked eggs to the skillet and toss for 1 minute.');
-    if (cheese.length > 0) steps.push(`Add ${describedList(cheese)} over low heat and cover for 2 minutes to melt or warm it gently.`);
-    steps.push(`Fold in or plate with ${describedList(bases)}, then ${coldFinishPhrase(ingredients)}.`);
-  }
-  const meaningful = steps.filter((step) => !/\b(?:with|from|and|in|top with)\s*\./i.test(step));
-  if (meaningful.length < 4) meaningful.push(`Serve the entire measured ${spec.title} portion while the cooked components are hot.`);
-  return meaningful;
+function gramsOf(item: RecipeIngredient): number {
+  return Math.round((item.snapshot?.serving.grams ?? 0) * (item.snapshot?.servings ?? 0));
 }
 
 function recipe(spec: MealSpec, index: number): Recipe {
@@ -652,7 +306,8 @@ function recipe(spec: MealSpec, index: number): Recipe {
   const ingredientIds = ingredients.map((item) => item.id);
   if (new Set(ingredientIds).size !== ingredientIds.length) throw new Error(`Duplicate ingredient in ${spec.id}`);
   const totals = recipeNutrition(ingredients, 1);
-  const steps = methodSteps(spec, ingredients);
+  const amounts = new Map(ingredients.map((item) => [keyOf(item), gramsOf(item)]));
+  const steps = methodSteps(spec, amounts);
   const text = [spec.title, spec.cuisine, ...ingredients.map((item) => item.name), ...steps].join(' ');
   if (containsBlockedDietTerm(text)) throw new Error(`Blocked diet term in ${spec.id}`);
   if (/\b(?:breakfast|brunch|overnight oats?|pancakes?|waffles?|cereal)\b/i.test(text)) throw new Error(`Breakfast marker in ${spec.id}`);
@@ -660,7 +315,7 @@ function recipe(spec: MealSpec, index: number): Recipe {
   if (totals.nutritionPerServing.calories < 800 || totals.nutritionPerServing.calories > 1300) throw new Error(`${spec.id} is ${totals.nutritionPerServing.calories} kcal; expected 800-1300`);
   return Object.freeze({
     id: `starter-recipe:${spec.id}`, title: spec.title,
-    description: `A substantial one-plate ${spec.cuisine.toLowerCase()} meal with exact quantities and fully calculated macros.`,
+    description: plateSummary([...amounts.keys()], amounts),
     cuisine: spec.cuisine, tags: Object.freeze(['lunch or dinner', spec.method, spec.protein]),
     prepMinutes: spec.prepMinutes, cookMinutes: spec.cookMinutes, servings: 1,
     ingredients: Object.freeze(ingredients), steps: Object.freeze([...steps]),

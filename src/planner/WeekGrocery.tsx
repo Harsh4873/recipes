@@ -1,8 +1,9 @@
-import { ShoppingBasket } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import { BuyLink } from './BuyLink';
 import { weekGrocery, type GroceryLine } from './week';
 import type { WeekPlan } from './types';
 
+/** What this week's planned meals need, ready to add to the list. */
 export function WeekGrocery({
   plan,
   onAdd,
@@ -15,24 +16,21 @@ export function WeekGrocery({
   return (
     <section className="grocery-group planner-grocery">
       <header>
-        <div><ShoppingBasket aria-hidden="true" /><h3>From this week</h3></div>
-        <button className="guide-button" type="button" onClick={() => onAdd(lines)}>Add to checklist</button>
+        <div><CalendarDays aria-hidden="true" /><h3>This week’s meals need {lines.length} {lines.length === 1 ? 'item' : 'items'}</h3></div>
+        <button className="secondary-button" type="button" onClick={() => onAdd(lines)}>Add all to my list</button>
       </header>
-      <div>
-        {lines.map((line) => (
-          <article className="grocery-row" key={line.key}>
-            <div className="grocery-row__name">
-              <h4>{line.name}{line.estimated ? ' · estimated' : ''}</h4>
-              <p>{line.amountLabel}</p>
-              <details className="planner-source">
-                <summary>{line.sourceLabel}</summary>
-                <p>{line.sourceNote}</p>
-              </details>
+      <details>
+        <summary>See the items</summary>
+        <ul>
+          {lines.map((line) => (
+            <li key={line.key}>
+              <span>{line.name}</span>
+              <span>{line.amountLabel}</span>
               <BuyLink href={line.walmartUrl} />
-            </div>
-          </article>
-        ))}
-      </div>
+            </li>
+          ))}
+        </ul>
+      </details>
     </section>
   );
 }

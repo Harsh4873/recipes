@@ -36,7 +36,7 @@ describe('saved recipe views', () => {
   it('shows a valid imported noncatalog recipe in Saved and preserves it on export', () => {
     const { html, imported } = importAndRender('#/saved');
     expect(html).toContain('Imported vegetarian dinner');
-    expect(html).toContain('1 saved meal');
+    expect(html).toContain('aria-label="Saved recipes"');
     const exported = parseRecipesStorageValue(JSON.parse(JSON.stringify(buildRecipesStorageEnvelope(imported)))).state;
     expect(exported.recipes).toEqual(imported.recipes);
   });

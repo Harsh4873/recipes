@@ -1,12 +1,12 @@
-import type { Nutrition } from '../model';
+import type { Nutrition, RecipeIngredient } from '../model';
 import { STARTER_RECIPES } from '../catalog';
+import { amountHint } from '../method';
 import { addNutrition, ZERO_NUTRITION } from '../nutrition';
 import { DAILY_TARGETS, LEDGER_KEYS, type LedgerKey } from './macros';
 import { plannerRecipeById, type PlannerIngredient, type PlannerRecipe } from './recipes';
 import {
   eatOutSlot,
   MEAL_SLOTS,
-  MEAL_SLOT_LABELS,
   recipeSlot,
   type DayPlan,
   type MealSlot,
@@ -14,45 +14,64 @@ import {
   type WeekPlan,
 } from './types';
 
-export const WEEK_START = '2026-10-12';
+const EATING_OUT_NOTE = 'Eating out.';
 
-const DOMINOS_NOTE = 'Domino\'s. Vegetarian only. Macros are flex and stay out of the logged total.';
+/** A ready-made week, Monday to Sunday. */
+const SAMPLE_WEEK: ReadonlyArray<Readonly<Record<MealSlotId, MealSlot>>> = [
+  sampleDay('plan:cottage-bhurji-toast', recipeSlot('plan:daring-honey-rice'), 'plan:yogurt-toast-snack', 'plan:cottage-toast-snack'),
+  sampleDay('plan:egg-spinach-breakfast', eatOutSlot(EATING_OUT_NOTE), 'plan:yogurt-toast-snack', 'plan:cottage-toast-snack'),
+  sampleDay('plan:egg-spinach-breakfast', recipeSlot('plan:korean-riblet-bowl'), 'plan:yogurt-toast-snack', 'plan:cottage-yogurt-snack'),
+  sampleDay('plan:egg-spinach-breakfast', recipeSlot('plan:crispy-garlic-butter-chikn'), 'plan:yogurt-toast-snack', 'plan:cottage-toast-snack'),
+  sampleDay('plan:egg-spinach-breakfast', recipeSlot('plan:teriyaki-honey-bowl'), 'plan:cottage-toast-snack', 'plan:tofu-65'),
+  sampleDay('plan:cottage-bhurji-toast', recipeSlot('plan:garlic-vodka-rigatoni'), 'plan:cottage-toast-snack', 'plan:cottage-toast-snack'),
+  sampleDay('plan:egg-spinach-breakfast', recipeSlot('plan:daring-honey-rice'), 'plan:cottage-toast-snack', 'plan:yogurt-toast-snack'),
+];
 
-function day(date: string, breakfast: string, lunch: MealSlot, snack: string, extraSnack: string, lunchSuggestion = false): DayPlan {
-  return {
-    date,
-    slots: {
-      breakfast: recipeSlot(breakfast),
-      lunch: lunch.kind === 'recipe' && lunchSuggestion
-        ? recipeSlot(lunch.recipeId, true)
-        : lunch,
-      snack: recipeSlot(snack),
-      extraSnack: recipeSlot(extraSnack),
-    },
-  };
+function sampleDay(breakfast: string, lunch: MealSlot, snack: string, extraSnack: string): Record<MealSlotId, MealSlot> {
+  return { breakfast: recipeSlot(breakfast), lunch, snack: recipeSlot(snack), extraSnack: recipeSlot(extraSnack) };
 }
 
-export function defaultWeekPlan(): WeekPlan {
-  return {
-    weekStart: WEEK_START,
-    days: [
-      day('2026-10-12', 'plan:cottage-bhurji-toast', recipeSlot('plan:daring-honey-rice'), 'plan:yogurt-toast-snack', 'plan:cottage-toast-snack'),
-      {
-        date: '2026-10-13',
-        slots: {
-          breakfast: recipeSlot('plan:egg-spinach-breakfast'),
-          lunch: eatOutSlot(DOMINOS_NOTE),
-          snack: recipeSlot('plan:yogurt-toast-snack'),
-          extraSnack: recipeSlot('plan:cottage-toast-snack'),
-        },
-      },
-      day('2026-10-14', 'plan:egg-spinach-breakfast', recipeSlot('plan:korean-riblet-bowl'), 'plan:yogurt-toast-snack', 'plan:cottage-yogurt-snack'),
-      day('2026-10-15', 'plan:egg-spinach-breakfast', recipeSlot('plan:crispy-garlic-butter-chikn'), 'plan:yogurt-toast-snack', 'plan:cottage-toast-snack', true),
-      day('2026-10-16', 'plan:egg-spinach-breakfast', recipeSlot('plan:teriyaki-honey-bowl'), 'plan:cottage-toast-snack', 'plan:tofu-65', true),
-      day('2026-10-17', 'plan:cottage-bhurji-toast', recipeSlot('plan:garlic-vodka-rigatoni'), 'plan:cottage-toast-snack', 'plan:cottage-toast-snack'),
-      day('2026-10-18', 'plan:egg-spinach-breakfast', recipeSlot('plan:daring-honey-rice'), 'plan:cottage-toast-snack', 'plan:yogurt-toast-snack'),
-    ],
-  };
+export function isoDate(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function parseDate(value: string): Date {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+export function addDays(value: string, days: number): string {
+  const date = parseDate(value);
+  date.setDate(date.getDate() + days);
+  return isoDate(date);
+}
+
+export function mondayOf(date: Date): string {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return isoDate(start);
+}
+
+function weekFrom(monday: string, slots: (index: number) => DayPlan['slots']): WeekPlan {
+  return { weekStart: monday, days: Array.from({ length: 7 }, (_, index) => ({ date: addDays(monday, index), slots: slots(index) })) };
+}
+
+export function defaultWeekPlan(today = new Date()): WeekPlan {
+  return weekFrom(mondayOf(today), (index) => SAMPLE_WEEK[index]);
+}
+
+export function emptyWeekPlan(today = new Date()): WeekPlan {
+  const empty: MealSlot = { kind: 'empty' };
+  return weekFrom(mondayOf(today), () => ({ breakfast: empty, lunch: empty, snack: empty, extraSnack: empty }));
+}
+
+/** Same meals, moved to the week that contains today. */
+export function thisWeek(plan: WeekPlan, today = new Date()): WeekPlan {
+  const monday = mondayOf(today);
+  const planMonday = mondayOf(parseDate(plan.days[0]?.date ?? plan.weekStart));
+  if (planMonday === monday) return plan;
+  const shift = Math.round((parseDate(monday).getTime() - parseDate(planMonday).getTime()) / 86_400_000);
+  return { ...plan, weekStart: monday, days: plan.days.map((day) => ({ ...day, date: addDays(day.date, shift) })) };
 }
 
 export interface ResolvedIngredient {
@@ -64,6 +83,8 @@ export interface ResolvedIngredient {
   readonly sourceUrl?: string;
   readonly sourceNote: string;
   readonly walmartUrl?: string;
+  /** What to buy when the recipe amount is cooked or drained. */
+  readonly shopLabel?: string;
 }
 
 export interface ResolvedMeal {
@@ -74,6 +95,7 @@ export interface ResolvedMeal {
   readonly tags: readonly string[];
   readonly prepMinutes: number;
   readonly cookMinutes: number;
+  readonly servings: number;
   readonly steps: readonly string[];
   readonly ingredients: readonly ResolvedIngredient[];
   readonly nutrition: Nutrition;
@@ -90,6 +112,7 @@ function fromPlanner(recipe: PlannerRecipe): ResolvedMeal {
     tags: recipe.tags,
     prepMinutes: recipe.prepMinutes,
     cookMinutes: recipe.cookMinutes,
+    servings: recipe.servings,
     steps: recipe.steps,
     ingredients: recipe.ingredients.map(fromPlannerIngredient),
     nutrition: recipe.nutritionPerServing,
@@ -111,6 +134,12 @@ function fromPlannerIngredient(ingredient: PlannerIngredient): ResolvedIngredien
   };
 }
 
+function shopLabel(ingredient: RecipeIngredient): { shopLabel?: string } {
+  const grams = Math.round((ingredient.snapshot?.serving.grams ?? 0) * (ingredient.snapshot?.servings ?? 0));
+  const hint = amountHint(ingredient.productId?.replace('starter:', '') ?? '', grams);
+  return hint ? { shopLabel: hint } : {};
+}
+
 export function resolveMeal(recipeId: string): ResolvedMeal | undefined {
   const planner = plannerRecipeById(recipeId);
   if (planner) return fromPlanner(planner);
@@ -124,14 +153,16 @@ export function resolveMeal(recipeId: string): ResolvedMeal | undefined {
     tags: starter.tags,
     prepMinutes: starter.prepMinutes,
     cookMinutes: starter.cookMinutes,
+    servings: starter.servings,
     steps: starter.steps,
     ingredients: starter.ingredients.map((ingredient) => ({
       name: ingredient.name,
       amountLabel: ingredient.amountLabel,
+      ...shopLabel(ingredient),
       estimated: false,
-      sourceLabel: ingredient.snapshot?.provenance.providerName ?? 'Recipe library snapshot',
+      sourceLabel: ingredient.snapshot?.provenance.providerName ?? 'Typical value',
       ...(ingredient.snapshot?.provenance.sourceUrl ? { sourceUrl: ingredient.snapshot.provenance.sourceUrl } : {}),
-      sourceNote: ingredient.snapshot?.provenance.warnings.join(' ') || 'Included from the substantial-meal catalog.',
+      sourceNote: ingredient.snapshot?.provenance.warnings.join(' ') || '',
     })),
     nutrition: starter.nutritionPerServing,
     estimated: false,
@@ -183,24 +214,6 @@ export function sumLedgers(ledgers: readonly DayLedger[]): Nutrition {
   return ledgers.reduce((total, ledger) => addNutrition(total, ledger.nutrition), ZERO_NUTRITION);
 }
 
-/** Sum of calories already stored on planner ingredients flagged estimated. Catalog swaps are not flagged. */
-export function estimatedLoggedCalories(plan: WeekPlan): number {
-  let calories = 0;
-  for (const dayPlan of plan.days) {
-    for (const slotId of MEAL_SLOTS) {
-      const slot = dayPlan.slots[slotId];
-      if (slot.kind !== 'recipe') continue;
-      const recipe = plannerRecipeById(slot.recipeId);
-      if (!recipe) continue;
-      const scale = 1 / Math.max(1, recipe.servings);
-      for (const ingredient of recipe.ingredients) {
-        if (ingredient.estimated) calories += ingredient.nutrition.calories * scale;
-      }
-    }
-  }
-  return calories;
-}
-
 export function averageLedger(total: Nutrition, days: number): Nutrition {
   const divisor = Math.max(1, days);
   return {
@@ -227,12 +240,18 @@ export interface GroceryLine {
 
 export function weekGrocery(plan: WeekPlan): GroceryLine[] {
   const grouped = new Map<string, { name: string; labels: string[]; grams: number; weighed: boolean; estimated: boolean; sourceLabels: string[]; sourceNotes: string[]; walmartUrl?: string }>();
+  const timesPlanned = new Map<string, number>();
   for (const dayPlan of plan.days) {
     for (const slotId of MEAL_SLOTS) {
       const slot = dayPlan.slots[slotId];
-      if (slot.kind !== 'recipe') continue;
-      const meal = resolveMeal(slot.recipeId);
-      if (!meal) continue;
+      if (slot.kind === 'recipe') timesPlanned.set(slot.recipeId, (timesPlanned.get(slot.recipeId) ?? 0) + 1);
+    }
+  }
+  for (const [recipeId, times] of timesPlanned) {
+    const meal = resolveMeal(recipeId);
+    if (!meal) continue;
+    // A recipe that makes four servings only has to be cooked once for four slots.
+    for (let batch = 0; batch < Math.ceil(times / meal.servings); batch += 1) {
       for (const ingredient of meal.ingredients) {
         const key = ingredient.name.trim().toLowerCase();
         const hasGrams = typeof ingredient.grams === 'number';
@@ -245,7 +264,7 @@ export function weekGrocery(plan: WeekPlan): GroceryLine[] {
           sourceLabels: [],
           sourceNotes: [],
         };
-        current.labels.push(ingredient.amountLabel);
+        current.labels.push(ingredient.shopLabel ?? ingredient.amountLabel);
         if (hasGrams) current.grams += ingredient.grams ?? 0;
         else current.weighed = false;
         current.estimated = current.estimated || ingredient.estimated;
@@ -260,13 +279,28 @@ export function weekGrocery(plan: WeekPlan): GroceryLine[] {
     .map((item) => ({
       key: item.name.toLowerCase(),
       name: item.name,
-      amountLabel: item.weighed && item.grams > 0 ? `${trimGrams(item.grams)} g this week` : item.labels.join(' + '),
+      amountLabel: item.weighed && item.grams > 0 ? shopWeight(item.name, item.grams) : countedLabels(item.labels),
       estimated: item.estimated,
       sourceLabel: item.sourceLabels.join('; '),
       sourceNote: item.sourceNotes.join(' '),
       ...(item.walmartUrl ? { walmartUrl: item.walmartUrl } : {}),
     }))
     .sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function countedLabels(labels: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return [...counts].map(([label, count]) => (count > 1 ? `${count} × ${label}` : label)).join(' + ');
+}
+
+/** Grams with pounds or ounces alongside, since that's how US stores label packs. */
+function shopWeight(name: string, grams: number): string {
+  if (name === 'Egg') return `${Math.round(grams / 50)} large eggs`;
+  const metric = `${new Intl.NumberFormat('en-US').format(Number(trimGrams(grams)))} g`;
+  if (grams >= 454) return `${metric} (${(grams / 453.6).toFixed(1)} lb)`;
+  if (grams >= 100) return `${metric} (${Math.round(grams / 28.35)} oz)`;
+  return metric;
 }
 
 function trimGrams(value: number): string {
@@ -313,69 +347,9 @@ function englishList(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`;
 }
 
-export interface EatOutEntry {
-  readonly date: string;
-  readonly weekday: string;
-  readonly slotId: MealSlotId;
-  readonly slotLabel: string;
-}
-
-export function eatOutEntries(plan: WeekPlan): EatOutEntry[] {
-  const entries: EatOutEntry[] = [];
-  plan.days.forEach((dayPlan, index) => {
-    for (const slotId of MEAL_SLOTS) {
-      if (dayPlan.slots[slotId].kind !== 'eat-out') continue;
-      entries.push({
-        date: dayPlan.date,
-        weekday: formatDayLabel(dayPlan.date, index).weekday,
-        slotId,
-        slotLabel: MEAL_SLOT_LABELS[slotId].toLowerCase(),
-      });
-    }
-  });
-  return entries;
-}
-
 export function weekHeading(plan: WeekPlan): string {
   const start = plan.days[0]?.date ?? plan.weekStart;
   return `Week of ${formatDayLabel(start, 0).monthDay}`;
-}
-
-export function dayFlexLabel(dayPlan: DayPlan): string | undefined {
-  const names = MEAL_SLOTS
-    .filter((slotId) => dayPlan.slots[slotId].kind === 'eat-out')
-    .map((slotId) => MEAL_SLOT_LABELS[slotId].toLowerCase());
-  return names.length > 0 ? `Flex ${englishList(names)}` : undefined;
-}
-
-export function dayEatOutNote(dayPlan: DayPlan): string | undefined {
-  const names = MEAL_SLOTS
-    .filter((slotId) => dayPlan.slots[slotId].kind === 'eat-out')
-    .map((slotId) => MEAL_SLOT_LABELS[slotId].toLowerCase());
-  if (names.length === 0) return undefined;
-  const list = englishList(names);
-  return names.length === 1
-    ? `Eat-out ${list} is not in these totals.`
-    : `Eat-out ${list} are not in these totals.`;
-}
-
-export function weekTotalsNote(plan: WeekPlan): string {
-  const entries = eatOutEntries(plan);
-  if (entries.length === 0) {
-    return 'Sums include every logged breakfast, lunch, and snack. The planned-day average uses every day.';
-  }
-  const named = englishList(entries.map((entry) => `${entry.weekday}'s eat-out ${entry.slotLabel}`));
-  const days = new Set(entries.map((entry) => entry.date)).size;
-  const verb = entries.length === 1 ? 'is' : 'are';
-  const dayPhrase = days === 1 ? 'that flex day' : `those ${days} flex days`;
-  return `Sums include every logged breakfast, lunch, and snack. ${named} ${verb} omitted from the day ledger. The planned-day average skips ${dayPhrase}, including meals that were still logged.`;
-}
-
-export function loggedSumNote(plan: WeekPlan): string {
-  const entries = eatOutEntries(plan);
-  if (entries.length === 0) return 'Includes every logged breakfast, lunch, and snack.';
-  const named = englishList(entries.map((entry) => `${entry.weekday} ${entry.slotLabel}`));
-  return `Logged meals stay in this sum. Omitted from each day ledger: ${named}.`;
 }
 
 export function ledgerRows(
@@ -389,4 +363,13 @@ export function ledgerRows(
   }));
 }
 
-export const PLANNER_CATALOG_NOTE = 'Week recipes are sized for this planner. The substantial catalog is still available when you swap a slot.';
+/** Weekdays left out of the average because a meal is eaten out. */
+export function skippedDays(plan: WeekPlan): string {
+  return englishList(plan.days
+    .filter((day) => MEAL_SLOTS.some((slotId) => day.slots[slotId].kind === 'eat-out'))
+    .map((day) => formatDayLabel(day.date, plan.days.indexOf(day)).weekday));
+}
+
+export function isEmptyWeek(plan: WeekPlan): boolean {
+  return plan.days.every((day) => MEAL_SLOTS.every((slotId) => day.slots[slotId].kind === 'empty'));
+}

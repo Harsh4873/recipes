@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  ArrowUpDown,
   Bookmark,
   BookmarkCheck,
   CalendarDays,
@@ -9,30 +8,19 @@ import {
   ChevronRight,
   CircleAlert,
   Clock3,
-  Cloud,
-  CloudOff,
   Copy,
   Download,
-  Egg,
   ExternalLink,
-  Flame,
-  Gauge,
   Leaf,
-  ListFilter,
   LoaderCircle,
-  LogIn,
-  LogOut,
   MapPin,
-  PackageCheck,
   Search,
   Settings2,
   ShoppingBasket,
   SlidersHorizontal,
   Sparkles,
-  Store,
   Trash2,
   Upload,
-  WalletCards,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -47,7 +35,9 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { STARTER_PRODUCTS, STARTER_RECIPES } from './catalog';
+import { AISLES, aisleFor } from './aisles';
+import { amountLabelFor, STARTER_PRODUCTS, STARTER_RECIPES } from './catalog';
+import { amountHint } from './method';
 import { plateCredit, plateForRecipe, plateSrc } from './plates';
 import { SwipeDeck } from './SwipeDeck';
 import { containsBlockedDietTerm } from './diet';
@@ -57,7 +47,6 @@ import {
   type GroceryGuide,
 } from './grocery';
 import type { Recipe, RecipesSettings, ShoppingItem } from './model';
-import { partialReferenceNotes } from './nutrition';
 import {
   filterAndSortRecipes,
   type RecipeSearchOptions,
@@ -67,7 +56,7 @@ import { BuyLink } from './planner/BuyLink';
 import { walmartUrlForIngredientName } from './planner/ingredients';
 import { PlannerView } from './planner/PlannerView';
 import { activeWeekPlan, WEEK_PLAN_ID } from './planner/storage';
-import { weekGrocery, weekHeading } from './planner/week';
+import { weekHeading } from './planner/week';
 import { WeekGrocery } from './planner/WeekGrocery';
 import { useRecipesStore } from './store';
 import { useRecipesSync } from './useRecipesSync';
@@ -78,37 +67,36 @@ type Route = { readonly view: ListView } | { readonly view: 'recipe'; readonly r
 interface ViewDefinition {
   readonly id: ListView;
   readonly label: string;
-  readonly eyebrow: string;
   readonly title: string;
   readonly icon: LucideIcon;
 }
 
 const VIEWS: readonly ViewDefinition[] = [
-  { id: 'week', label: 'Week', eyebrow: 'This week', title: 'Weekly planner', icon: CalendarDays },
-  { id: 'browse', label: 'Browse', eyebrow: 'The stack', title: 'Swipe a plate', icon: ChefHat },
-  { id: 'saved', label: 'Saved', eyebrow: 'Kept', title: 'Meals you marked', icon: Bookmark },
-  { id: 'grocery', label: 'Grocery', eyebrow: 'Recipe to store', title: 'What to buy', icon: ShoppingBasket },
-  { id: 'settings', label: 'Settings', eyebrow: 'On this device', title: 'Preferences and sync', icon: Settings2 },
+  { id: 'browse', label: 'Recipes', title: 'Recipes', icon: ChefHat },
+  { id: 'week', label: 'Week', title: 'Week plan', icon: CalendarDays },
+  { id: 'saved', label: 'Saved', title: 'Saved recipes', icon: Bookmark },
+  { id: 'grocery', label: 'Grocery', title: 'Grocery list', icon: ShoppingBasket },
+  { id: 'settings', label: 'Settings', title: 'Settings', icon: Settings2 },
 ];
 
 const PROTEIN_FILTERS = ['Paneer', 'Tofu', 'Beans', 'Lentils', 'Eggs', 'Tempeh', 'Seitan', 'Cheese', 'Edamame', 'Greek yogurt', 'Green peas'] as const;
 const BACK_LABELS: Readonly<Record<ListView, string>> = {
   week: 'Back to the week',
-  browse: 'Back to the stack',
+  browse: 'Back to recipes',
   saved: 'Back to saved',
   grocery: 'Back to grocery',
   settings: 'Back to settings',
 };
 const CALORIE_BANDS = [
-  { id: 'all', label: 'All substantial meals' },
+  { id: 'all', label: 'All meals' },
   { id: '800-899', label: '800–899 kcal' },
   { id: '900-1099', label: '900–1,099 kcal' },
   { id: '1100+', label: '1,100+ kcal' },
 ] as const;
 
-function routeFromHash(): Route {
+function routeFromHash(): Route | undefined {
   const raw = window.location.hash.replace(/^#\/?/, '');
-  if (!raw) return { view: 'week' };
+  if (!raw) return undefined;
   const [view = 'week', encodedId] = raw.split('/');
   if (view === 'recipe' && encodedId) {
     try {
@@ -124,8 +112,8 @@ function routeFromHash(): Route {
     : { view: 'week' };
 }
 
-function useHashRoute(): [Route, (route: Route) => void] {
-  const [route, setRoute] = useState<Route>(routeFromHash);
+function useHashRoute(): [Route | undefined, (route: Route) => void] {
+  const [route, setRoute] = useState<Route | undefined>(routeFromHash);
   useEffect(() => {
     const update = () => setRoute(routeFromHash());
     window.addEventListener('hashchange', update);
@@ -172,7 +160,7 @@ function consolidateShoppingItems(items: readonly ShoppingItem[]): GroceryRow[] 
     const labels = displayedEntries.map((item) => item.amountLabel ?? 'amount as needed');
     const sameAmount = new Set(labels).size === 1;
     const amountLabel = sameAmount && displayedEntries.length > 1
-        ? `${displayedEntries.length} recipes · ${labels[0]} each`
+        ? `${displayedEntries.length} recipes, ${labels[0]} each`
         : labels.join(' + ');
     return {
       key,
@@ -185,16 +173,10 @@ function consolidateShoppingItems(items: readonly ShoppingItem[]): GroceryRow[] 
   });
 }
 
-function mealFacts(recipe: Recipe): string {
-  const protein = recipe.tags[2] ?? 'vegetarian';
-  const method = recipe.tags[1] ?? 'plate';
-  return `${recipe.cuisine} · ${protein} · ${method} · ${totalMinutes(recipe)} min`;
-}
-
 function MacroStrip({ recipe, compact = false }: { recipe: Recipe; compact?: boolean }) {
   const nutrition = recipe.nutritionPerServing;
   return (
-    <div className={`macro-strip${compact ? ' macro-strip--compact' : ''}`} aria-label="Nutrition per substantial serving">
+    <div className={`macro-strip${compact ? ' macro-strip--compact' : ''}`} aria-label="Nutrition per serving">
       <div className="macro-stat macro-stat--calories"><span>Calories</span><strong>{formatNumber(nutrition.calories)}</strong><small>kcal</small></div>
       <div className="macro-stat macro-stat--protein"><span>Protein</span><strong>{formatNumber(nutrition.proteinG, 1)}</strong><small>g</small></div>
       <div className="macro-stat macro-stat--carbs"><span>Carbs</span><strong>{formatNumber(nutrition.carbsG, 1)}</strong><small>g</small></div>
@@ -214,21 +196,16 @@ function SaveButton({ saved, onClick, label = true }: { saved: boolean; onClick:
 
 function RecipeCard({ recipe, saved, onOpen, onToggleSave }: { recipe: Recipe; saved: boolean; onOpen: () => void; onToggleSave: () => void }) {
   const photo = plateForRecipe(recipe);
-  const catalogNote = partialReferenceNotes(recipe).find((note) => note.includes('not interchangeable'));
   return (
     <article className="meal-card">
       <div className="meal-card__art">
         <img src={plateSrc(photo)} alt="" draggable={false} loading="lazy" />
-        <span className="meal-card__cuisine">{recipe.cuisine}</span>
-        <span className="meal-card__time"><Clock3 aria-hidden="true" /> {totalMinutes(recipe)} min</span>
         <a className="meal-card__credit" href={photo.source} target="_blank" rel="noreferrer" tabIndex={-1} title={`${photo.artist}, ${photo.license}`} onClick={(event) => event.stopPropagation()}>{plateCredit(photo)}</a>
       </div>
       <div className="meal-card__body">
-        <div className="meal-card__heading"><div><h3>{recipe.title}</h3><p>{mealFacts(recipe)}</p></div></div>
-        <div className="meal-card__macros" aria-label="Macros"><span><b>{formatNumber(recipe.nutritionPerServing.calories)}</b> kcal</span><span><b>{formatNumber(recipe.nutritionPerServing.proteinG)}</b>g protein</span><span><b>{formatNumber(recipe.nutritionPerServing.carbsG)}</b>g carbs</span><span><b>{formatNumber(recipe.nutritionPerServing.fatG)}</b>g fat</span></div>
-        <div className="tag-row">{recipe.tags.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}</div>
-        {catalogNote && <p className="meal-card__note">{catalogNote}</p>}
-        <div className="meal-card__footer"><span>{recipe.ingredients.length} ingredients</span><span>View recipe <ChevronRight aria-hidden="true" /></span></div>
+        <h3>{recipe.title}</h3>
+        <p className="meal-card__facts">{recipe.cuisine}, {totalMinutes(recipe)} min, {recipe.ingredients.length} ingredients</p>
+        <p className="meal-card__macros"><b>{formatNumber(recipe.nutritionPerServing.calories)}</b> kcal, <b>{formatNumber(recipe.nutritionPerServing.proteinG)} g</b> protein</p>
       </div>
       <button className="meal-card__open" type="button" onClick={onOpen} aria-label={`Open ${recipe.title}: ${formatNumber(recipe.nutritionPerServing.calories)} calories, ${formatNumber(recipe.nutritionPerServing.proteinG)} grams protein, ${totalMinutes(recipe)} minutes`} />
       <SaveButton saved={saved} onClick={onToggleSave} label={false} />
@@ -290,15 +267,17 @@ function Dialog({ title, eyebrow, onClose, children }: { title: string; eyebrow?
 function BuyingGuide({ guide, amountLabel, onClose }: { guide: GroceryGuide; amountLabel?: string; onClose: () => void }) {
   const budgetLinks = retailerLinks(guide.budget.searchQuery);
   const bestLinks = retailerLinks(guide.bestForDish.searchQuery);
+  // Plain vegetables, rice and beans have nothing to check.
+  const labelCheck = /^(?:Fresh|Plain|Pure|Peanut|Coconut|Eggs)\b/.test(guide.dietaryCheck ?? '') ? undefined : guide.dietaryCheck;
   return (
-    <Dialog title={guide.name} eyebrow="Ingredient buying guide" onClose={onClose}>
-      <div className="guide-intro"><span className="guide-intro__icon"><PackageCheck aria-hidden="true" /></span><div><p>{guide.explanation}</p>{amountLabel && <strong>Recipe uses: {amountLabel}</strong>}</div></div>
-      <dl className="guide-facts"><div><dt><MapPin aria-hidden="true" /> Find it around</dt><dd>{guide.typicalSection}</dd></div><div><dt><ShoppingBasket aria-hidden="true" /> Buy this much</dt><dd>{guide.packageGuidance}</dd></div></dl>
-      <section className="pick-card pick-card--budget"><span className="pick-card__icon"><WalletCards aria-hidden="true" /></span><div><span className="eyebrow">Budget default</span><h3>{guide.budget.label}</h3><p>{guide.budget.reason}</p><div className="retailer-row"><a href={budgetLinks.heb} target="_blank" rel="noreferrer">Find at H‑E‑B <ExternalLink aria-hidden="true" /></a><a href={budgetLinks.walmart} target="_blank" rel="noreferrer">Compare Walmart <ExternalLink aria-hidden="true" /></a></div></div></section>
-      <section className="pick-card pick-card--best"><span className="pick-card__icon"><Sparkles aria-hidden="true" /></span><div><span className="eyebrow">Preferred cooking format</span><h3>{guide.bestForDish.label}</h3><p>{guide.bestForDish.reason}</p><div className="retailer-row"><a href={bestLinks.heb} target="_blank" rel="noreferrer">Find at H‑E‑B <ExternalLink aria-hidden="true" /></a><a href={bestLinks.instacart} target="_blank" rel="noreferrer">Compare nearby <ExternalLink aria-hidden="true" /></a></div></div></section>
-      <div className="guide-note"><strong>Store it</strong><p>{guide.storage}</p></div>
-      {guide.dietaryCheck && <div className="notice notice--warning"><CircleAlert aria-hidden="true" /><div><strong>Vegetarian label check</strong><span>{guide.dietaryCheck}</span></div></div>}
-      <p className="live-price-note">Prices, stock, and store location open at the retailer when available. “Budget default” describes the usually economical format, not a guaranteed current lowest price.</p>
+    <Dialog title={guide.name} onClose={onClose}>
+      <div className="guide-intro"><div><p>{guide.explanation}</p>{amountLabel && <strong>You need {amountLabel}</strong>}</div></div>
+      <dl className="guide-facts"><div><dt><MapPin aria-hidden="true" /> Where it is</dt><dd>{guide.typicalSection}</dd></div><div><dt><ShoppingBasket aria-hidden="true" /> How much to buy</dt><dd>{guide.packageGuidance}</dd></div></dl>
+      <section className="pick-card pick-card--budget"><div><h3>Cheapest: {guide.budget.label}</h3><p>{guide.budget.reason}</p></div></section>
+      <section className="pick-card pick-card--best"><div><h3>Best for cooking: {guide.bestForDish.label}</h3><p>{guide.bestForDish.reason}</p></div></section>
+      <div className="guide-stores"><h3>Search stores</h3><div className="retailer-row"><a href={budgetLinks.heb} target="_blank" rel="noreferrer">H‑E‑B <ExternalLink aria-hidden="true" /></a><a href={budgetLinks.walmart} target="_blank" rel="noreferrer">Walmart <ExternalLink aria-hidden="true" /></a><a href={bestLinks.instacart} target="_blank" rel="noreferrer">Instacart <ExternalLink aria-hidden="true" /></a></div></div>
+      <div className="guide-note"><strong>Storing it</strong><p>{guide.storage}</p></div>
+      {labelCheck && <div className="notice notice--warning"><CircleAlert aria-hidden="true" /><div><strong>Vegetarian check</strong><span>{labelCheck}</span></div></div>}
     </Dialog>
   );
 }
@@ -316,40 +295,105 @@ function SignOutStatus() {
     panelRef.current?.focus({ preventScroll: true });
     return () => { document.body.style.overflow = overflow; if (root) { root.inert = false; root.removeAttribute('aria-hidden'); } if (prior?.isConnected) prior.focus({ preventScroll: true }); };
   }, []);
-  return createPortal(<div className="signout-scrim" role="alertdialog" aria-modal="true" aria-live="assertive" aria-labelledby={titleId} aria-describedby={descriptionId}><div ref={panelRef} tabIndex={-1}><LoaderCircle className="spin" aria-hidden="true" /><strong id={titleId}>Finishing private sync…</strong><span id={descriptionId}>Keep Recipes open while the latest confirmed copy is protected.</span></div></div>, document.body);
+  return createPortal(<div className="signout-scrim" role="alertdialog" aria-modal="true" aria-live="assertive" aria-labelledby={titleId} aria-describedby={descriptionId}><div ref={panelRef} tabIndex={-1}><LoaderCircle className="spin" aria-hidden="true" /><strong id={titleId}>Finishing sync…</strong><span id={descriptionId}>Keep this page open for a moment.</span></div></div>, document.body);
 }
 
-function RecipeDetail({ recipe, saved, backLabel, onBack, onToggleSave, onAddToList, onOpenGuide }: { recipe: Recipe; saved: boolean; backLabel: string; onBack: () => void; onToggleSave: () => void; onAddToList: () => void; onOpenGuide: (guide: GroceryGuide, amount: string) => void }) {
+const SERVING_CHOICES = [1, 2, 3, 4, 6] as const;
+
+interface ScaledIngredient {
+  readonly key: string;
+  readonly name: string;
+  readonly amount: string;
+  readonly hint?: string;
+  readonly guide?: GroceryGuide;
+}
+
+function scaledIngredients(recipe: Recipe, servings: number): ScaledIngredient[] {
+  return recipe.ingredients.map((ingredient, index) => {
+    const guide = ingredient.productId ? groceryGuideForProductId(ingredient.productId) : undefined;
+    const grams = Math.round((ingredient.snapshot?.serving.grams ?? 0) * (ingredient.snapshot?.servings ?? 0) * servings);
+    const known = ingredient.productId?.startsWith('starter:') && grams > 0;
+    const id = ingredient.productId?.replace('starter:', '') ?? '';
+    const amount = known ? amountLabelFor(id, grams) : servings > 1 ? `${servings} × ${ingredient.amountLabel}` : ingredient.amountLabel;
+    const hint = known ? amountHint(id, grams) : undefined;
+    return {
+      key: `${ingredient.id}-${index}`,
+      name: ingredient.name,
+      amount: ingredient.optional ? `${amount}, optional` : amount,
+      ...(hint ? { hint } : {}),
+      ...(guide ? { guide } : {}),
+    };
+  });
+}
+
+function RecipeDetail({ recipe, saved, backLabel, onBack, onToggleSave, onAddToList, onOpenGuide }: { recipe: Recipe; saved: boolean; backLabel: string; onBack: () => void; onToggleSave: () => void; onAddToList: (items: readonly ScaledIngredient[]) => void; onOpenGuide: (guide: GroceryGuide, amount: string) => void }) {
   const nutrition = recipe.nutritionPerServing;
   const photo = plateForRecipe(recipe);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const partialNotes = partialReferenceNotes(recipe);
-  useEffect(() => { titleRef.current?.focus({ preventScroll: true }); }, [recipe.id]);
+  const [servings, setServings] = useState(1);
+  const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+  const ingredients = useMemo(() => scaledIngredients(recipe, servings), [recipe, servings]);
+  useEffect(() => { titleRef.current?.focus({ preventScroll: true }); setServings(1); setDone(new Set()); }, [recipe.id]);
+  const tick = (key: string) => setDone((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next; });
   return (
     <div className="recipe-page">
       <button className="back-button" type="button" onClick={onBack}><ArrowLeft aria-hidden="true" /> {backLabel}</button>
       <section className="recipe-hero">
-        <div className="recipe-hero__photo">
+        <figure className="recipe-hero__photo">
           <img src={plateSrc(photo)} alt={photo.alt} />
-          <a href={photo.source} target="_blank" rel="noreferrer" title={`${photo.artist}, ${photo.license}`}>{plateCredit(photo)}</a>
+          <figcaption>A similar dish. <a href={photo.source} target="_blank" rel="noreferrer" title={`${photo.artist}, ${photo.license}`}>{plateCredit(photo)}</a></figcaption>
+        </figure>
+        <div className="recipe-hero__copy">
+          <h1 ref={titleRef} tabIndex={-1}>{recipe.title}</h1>
+          <p>{recipe.description}</p>
+          <p className="recipe-hero__meta"><span>{recipe.cuisine}</span><span><Clock3 aria-hidden="true" /> {totalMinutes(recipe)} min ({recipe.prepMinutes} prep, {recipe.cookMinutes} cooking)</span></p>
+          <MacroStrip recipe={recipe} />
+          <p className="recipe-hero__more">Per serving, with {formatNumber(nutrition.fiberG)} g fiber, {formatNumber(nutrition.saturatedFatG)} g saturated fat, and {formatNumber(nutrition.sodiumMg)} mg sodium.</p>
+          <div className="recipe-hero__actions"><button className="primary-button" type="button" onClick={() => onAddToList(ingredients)}><ShoppingBasket aria-hidden="true" /> Add to grocery list</button><SaveButton saved={saved} onClick={onToggleSave} /></div>
         </div>
-        <div className="recipe-hero__copy"><div className="recipe-hero__meta"><span>{recipe.cuisine}</span><span><Clock3 aria-hidden="true" /> {recipe.prepMinutes} min prep · {recipe.cookMinutes} min cook</span></div><h1 ref={titleRef} tabIndex={-1}>{recipe.title}</h1><p>{mealFacts(recipe)}. The photo is a similar plate, not this exact recipe.</p><div className="tag-row tag-row--hero">{recipe.tags.map((tag) => <span key={tag}>{tag}</span>)}</div><div className="recipe-hero__actions"><button className="primary-button" type="button" onClick={onAddToList}><ShoppingBasket aria-hidden="true" /> Get all ingredients</button><SaveButton saved={saved} onClick={onToggleSave} /></div></div>
-        <div className="recipe-hero__nutrition"><span className="eyebrow">One plate</span><MacroStrip recipe={recipe} /><div className="nutrition-secondary"><span><b>{formatNumber(nutrition.fiberG, 1)}g</b> fiber</span><span><b>{formatNumber(nutrition.saturatedFatG, 1)}g</b> saturated fat</span><span><b>{formatNumber(nutrition.sodiumMg)}</b>mg sodium</span></div>{partialNotes.length > 0 && <div className="notice notice--warning"><CircleAlert aria-hidden="true" /><div><strong>Partial reference data</strong>{partialNotes.map((note) => <span key={note}>{note}</span>)}</div></div>}</div>
       </section>
       <div className="recipe-content-grid">
-        <section className="recipe-section ingredients-section"><div className="section-heading"><div><span className="eyebrow">Exact amounts</span><h2>Ingredients</h2></div><span>{recipe.ingredients.length} items</span></div><div className="ingredient-stack">{recipe.ingredients.map((ingredient, index) => { const guide = ingredient.productId ? groceryGuideForProductId(ingredient.productId) : undefined; return <article className="ingredient-row" key={`${recipe.id}-${ingredient.id}-${index}`}><span className="ingredient-row__number">{String(index + 1).padStart(2, '0')}</span><div><h3>{ingredient.name}</h3><p>{ingredient.amountLabel}{ingredient.optional ? ' · optional' : ''}</p></div>{guide && <button type="button" onClick={() => onOpenGuide(guide, ingredient.amountLabel)}>How to buy <ChevronRight aria-hidden="true" /></button>}</article>; })}</div><button className="primary-button primary-button--full" type="button" onClick={onAddToList}><ShoppingBasket aria-hidden="true" /> Add this recipe to Grocery</button></section>
-        <section className="recipe-section method-section"><div className="section-heading"><div><span className="eyebrow">Cook in order</span><h2>Method</h2></div><span>{totalMinutes(recipe)} minutes</span></div><ol className="method-list">{recipe.steps.map((step, index) => <li key={`${recipe.id}-step-${index}`}><span>{index + 1}</span><p>{step}</p></li>)}</ol><div className="nutrition-note"><Gauge aria-hidden="true" /><p><strong>Macro math stays auditable.</strong> Totals are calculated from the listed ingredient quantities and typical reference nutrition. Packaged products vary, so the current label wins.</p></div></section>
+        <section className="recipe-section ingredients-section">
+          <div className="section-heading"><h2>Ingredients</h2>
+            <label className="servings"><span>Servings</span><select value={servings} onChange={(event) => setServings(Number(event.target.value))}>{SERVING_CHOICES.map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
+          </div>
+          <ul className="ingredient-stack">{ingredients.map((ingredient) => (
+            <li className={`ingredient-row${done.has(ingredient.key) ? ' is-done' : ''}`} key={ingredient.key}>
+              <label><input type="checkbox" checked={done.has(ingredient.key)} onChange={() => tick(ingredient.key)} /><span><strong>{ingredient.amount}</strong> {ingredient.name}{ingredient.hint && <small>{ingredient.hint}</small>}</span></label>
+              {ingredient.guide && <button type="button" onClick={() => onOpenGuide(ingredient.guide!, ingredient.amount)} aria-label={`Buying tips for ${ingredient.name}`}>Buying tips</button>}
+            </li>
+          ))}</ul>
+        </section>
+        <section className="recipe-section method-section">
+          <div className="section-heading"><h2>Method</h2></div>
+          <ol className="method-list">{recipe.steps.map((step, index) => <li key={`${recipe.id}-step-${index}`}><span>{index + 1}</span><p>{step}</p></li>)}</ol>
+          <p className="nutrition-note">Nutrition is added up from standard values for each ingredient. Packaged foods vary, so go by the label if you track closely.</p>
+        </section>
       </div>
-      <div className="recipe-mobile-actions"><button className="primary-button" type="button" onClick={onAddToList}><ShoppingBasket aria-hidden="true" /> Get ingredients</button><SaveButton saved={saved} onClick={onToggleSave} label={false} /></div>
+      <div className="recipe-mobile-actions"><button className="primary-button" type="button" onClick={() => onAddToList(ingredients)}><ShoppingBasket aria-hidden="true" /> Add to grocery list</button><SaveButton saved={saved} onClick={onToggleSave} label={false} /></div>
     </div>
   );
 }
 
+/** Saved copies of catalog recipes show the catalog's latest text and amounts. */
+function currentRecipe(saved: Recipe | undefined): Recipe | undefined {
+  if (!saved || saved.origin !== 'starter') return saved;
+  return STARTER_RECIPES.find((recipe) => recipe.id === saved.id) ?? saved;
+}
+
+const BROWSE_MODE_KEY = 'recipes:browse-mode';
+function rememberedBrowseMode(): 'swipe' | 'list' {
+  try { return window.localStorage.getItem(BROWSE_MODE_KEY) === 'list' ? 'list' : 'swipe'; } catch { return 'swipe'; }
+}
+
 function App() {
-  const [route, navigate] = useHashRoute();
+  const [chosenRoute, navigate] = useHashRoute();
   const store = useRecipesStore();
   const sync = useRecipesSync(store);
   const state = store.state;
+  const hasPlan = Boolean(state?.recipes.some((recipe) => recipe.id === WEEK_PLAN_ID));
+  const home: ListView = hasPlan ? 'week' : 'browse';
+  const route = useMemo<Route>(() => chosenRoute ?? { view: home }, [chosenRoute, home]);
   const [query, setQuery] = useState('');
   const [cuisine, setCuisine] = useState('All');
   const [protein, setProtein] = useState('All');
@@ -358,13 +402,15 @@ function App() {
   const [minProteinG, setMinProteinG] = useState<number | undefined>();
   const [sort, setSort] = useState<RecipeSort>('recommended');
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [browseMode, setBrowseMode] = useState<'swipe' | 'list'>('swipe');
+  const [browseMode, setBrowseMode] = useState<'swipe' | 'list'>(rememberedBrowseMode);
+  const [listLimit, setListLimit] = useState(24);
+  const chooseMode = (mode: 'swipe' | 'list') => { setBrowseMode(mode); try { window.localStorage.setItem(BROWSE_MODE_KEY, mode); } catch { /* private browsing */ } };
   const [deckIndex, setDeckIndex] = useState(0);
   const [freshLikes, setFreshLikes] = useState<readonly string[]>([]);
   const [activeGuide, setActiveGuide] = useState<{ guide: GroceryGuide; amount?: string }>();
   const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'error' }>();
   const [shoppingDraft, setShoppingDraft] = useState('');
-  const returnViewRef = useRef<ListView>('week');
+  const returnViewRef = useRef<ListView>('browse');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnedFromRecipe = useRef(false);
   const filterDrawerId = useId();
@@ -377,7 +423,7 @@ function App() {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const dark = theme === 'dark' || (theme !== 'light' && media.matches);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#14110e' : '#f4efe6');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#131512' : '#f7f7f5');
       document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', dark ? 'dark' : 'light');
     };
     apply();
@@ -404,35 +450,32 @@ function App() {
     }
   }, [navigate]);
 
+  const filterCount = [cuisine !== 'All', protein !== 'All', maxMinutes !== undefined, calorieBand !== 'all', minProteinG !== undefined].filter(Boolean).length;
+  const clearFilters = () => { setCuisine('All'); setProtein('All'); setMaxMinutes(undefined); setCalorieBand('all'); setMinProteinG(undefined); };
   const cuisines = useMemo(() => [...new Set(STARTER_RECIPES.map((recipe) => recipe.cuisine))].sort(), []);
-  const savedRecipes = useMemo(() => (state?.recipes ?? []).filter((recipe) => recipe.id !== WEEK_PLAN_ID), [state?.recipes]);
+  const savedRecipes = useMemo(() => (state?.recipes ?? []).filter((recipe) => recipe.id !== WEEK_PLAN_ID).map((recipe) => currentRecipe(recipe) ?? recipe), [state?.recipes]);
   const savedIds = useMemo(() => new Set(savedRecipes.map((recipe) => recipe.id)), [savedRecipes]);
   const shoppingRows = useMemo(() => consolidateShoppingItems(state?.shopping ?? []), [state?.shopping]);
   const searchOptions = useMemo<RecipeSearchOptions>(() => ({ query, cuisines: cuisine === 'All' ? [] : [cuisine], proteins: protein === 'All' ? [] : [protein], ...(maxMinutes ? { maxMinutes } : {}), ...(calorieBand === 'all' ? {} : { calorieBand }), ...(minProteinG ? { minProteinG } : {}), sort }), [calorieBand, cuisine, maxMinutes, minProteinG, protein, query, sort]);
   const visibleRecipes = useMemo(() => filterAndSortRecipes(STARTER_RECIPES, searchOptions), [searchOptions]);
   const deckKey = visibleRecipes.map((recipe) => recipe.id).join('|');
-  useEffect(() => { setDeckIndex(0); setFreshLikes([]); }, [deckKey]);
+  useEffect(() => { setDeckIndex(0); setFreshLikes([]); setListLimit(24); }, [deckKey]);
   const activeRecipe = route.view === 'recipe'
-    ? savedRecipes.find((recipe) => recipe.id === route.recipeId) ?? STARTER_RECIPES.find((recipe) => recipe.id === route.recipeId)
+    ? currentRecipe(savedRecipes.find((recipe) => recipe.id === route.recipeId)) ?? STARTER_RECIPES.find((recipe) => recipe.id === route.recipeId)
     : undefined;
   const weekPlan = useMemo(() => activeWeekPlan(state), [state]);
-  const weekLines = useMemo(() => weekGrocery(weekPlan), [weekPlan]);
   useEffect(() => {
     const page = route.view === 'recipe'
       ? (activeRecipe?.title ?? 'Recipe')
       : (VIEWS.find((view) => view.id === route.view)?.title ?? 'Recipes');
-    document.title = `${page} · Recipes`;
+    document.title = `${page} - Recipes`;
   }, [activeRecipe?.title, route]);
 
   const openRecipe = (recipe: Recipe, from: ListView) => { returnViewRef.current = from; navigate({ view: 'recipe', recipeId: recipe.id }); };
   const toggleSave = (recipe: Recipe) => { if (savedIds.has(recipe.id)) { store.deleteRecipe(recipe.id); showToast('Removed from Saved.'); } else { store.saveRecipe(recipe); showToast('Saved for later.'); } };
-  const addRecipeToList = (recipe: Recipe) => { const added = store.addShoppingItems(recipe.ingredients.map((ingredient) => ({ name: ingredient.name, amountLabel: `${ingredient.amountLabel}${ingredient.optional ? ' · optional' : ''}`, recipeId: recipe.id }))); showToast(added.length ? `${added.length} ingredients added to Grocery.` : 'That recipe is already on your grocery list.'); };
+  const addRecipeToList = (recipe: Recipe, items: readonly ScaledIngredient[]) => { const added = store.addShoppingItems(items.map((item) => ({ name: item.name, amountLabel: item.hint ?? item.amount, recipeId: recipe.id }))); showToast(added.length ? `${added.length} ingredients added to your grocery list.` : 'That recipe is already on your grocery list.'); };
   const copyGroceryList = async () => {
-    const sections: string[] = [];
-    const open = shoppingRows.filter((item) => !item.checked);
-    if (open.length > 0) sections.push(['Checklist', ...open.map((item) => `• ${item.name}${item.amountLabel ? `: ${item.amountLabel}` : ''}`)].join('\n'));
-    if (weekLines.length > 0) sections.push(['From this week', ...weekLines.map((line) => `• ${line.name}${line.estimated ? ' · estimated' : ''}: ${line.amountLabel}`)].join('\n'));
-    const text = sections.join('\n\n');
+    const text = shoppingRows.filter((item) => !item.checked).map((item) => `${item.name}${item.amountLabel ? `: ${item.amountLabel}` : ''}`).join('\n');
     if (!text) return showToast('Your grocery list is empty.', 'error');
     try { await navigator.clipboard.writeText(text); showToast('Grocery list copied.'); } catch { showToast('This browser could not copy the list.', 'error'); }
   };
@@ -443,14 +486,14 @@ function App() {
     if (!file) return;
     try {
       const text = await file.text();
-      if (!window.confirm('Replace saved recipes, the week plan, the grocery list, and settings on this device with this backup?')) return;
+      if (!window.confirm('Replace what’s in this browser with this backup?')) return;
       store.importState(text);
-      showToast('Recipes backup imported.');
+      showToast('Backup restored.');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'That backup could not be imported.', 'error');
+      showToast(error instanceof Error ? error.message : 'That file isn’t a Recipes backup.', 'error');
     }
   };
-  const resetLocalData = async () => { if (sync.user && sync.status !== 'synced') return showToast('Wait for confirmed sync, or export a backup, before clearing this device.', 'error'); if (!window.confirm('Clear saved recipes, grocery items, the week plan, theme, and pantry on this device?')) return; try { await store.clearLocalData(); if (sync.user) window.location.reload(); else showToast('Recipes was cleared on this device.'); } catch (error) { showToast(error instanceof Error ? error.message : 'Could not clear local data safely.', 'error'); } };
+  const resetLocalData = async () => { if (sync.user && sync.status !== 'synced') return showToast('Wait for sync to finish, or download a backup, before clearing.', 'error'); if (!window.confirm('Clear your saved recipes, week plan, and grocery list from this browser? This can’t be undone.')) return; try { await store.clearLocalData(); if (sync.user) window.location.reload(); else showToast('Cleared.'); } catch (error) { showToast(error instanceof Error ? error.message : 'Could not clear local data safely.', 'error'); } };
 
   if (!store.hydrated || !state) return <main className="loading-screen"><span className="brand-mark"><Leaf aria-hidden="true" /></span><LoaderCircle className="spin" aria-hidden="true" /><p>Opening recipes…</p></main>;
 
@@ -458,47 +501,76 @@ function App() {
   const currentView = VIEWS.find((view) => view.id === listView) ?? VIEWS[0];
   const openShoppingCount = shoppingRows.filter((item) => !item.checked).length;
   const syncLabel = sync.status === 'synced' ? 'Synced' : sync.status === 'syncing' ? 'Syncing' : sync.status === 'offline' ? 'Offline' : sync.status === 'action-needed' ? 'Action needed' : 'On this device';
-  const groupedShopping = shoppingRows.reduce<Map<string, GroceryRow[]>>((groups, item) => { const product = STARTER_PRODUCTS.find((candidate) => candidate.name.toLocaleLowerCase() === item.name.toLocaleLowerCase()); const section = product ? groceryGuideForProductId(product.id)?.typicalSection ?? 'Other groceries' : 'Other groceries'; groups.set(section, [...(groups.get(section) ?? []), item]); return groups; }, new Map());
+  const groupedShopping = AISLES.map((aisle) => ({
+    aisle,
+    items: shoppingRows.filter((item) => {
+      const product = STARTER_PRODUCTS.find((candidate) => candidate.name.toLocaleLowerCase() === item.name.toLocaleLowerCase());
+      return aisleFor(item.name, product && groceryGuideForProductId(product.id)?.typicalSection) === aisle;
+    }),
+  })).filter((group) => group.items.length > 0);
 
   return (
     <div className="app-shell">
       <button className="skip-link" type="button" onClick={() => document.getElementById('recipes-main')?.focus()}>Skip to content</button>
       <aside className="sidebar">
-        <button className="brand" type="button" onClick={() => navigate({ view: 'week' })} aria-label="Recipes home"><span className="brand-mark"><Leaf aria-hidden="true" /></span><span><strong>Recipes</strong><small>vegetarian plates</small></span></button>
-        <nav className="nav" aria-label="Primary navigation"><span className="nav__label">Recipe book</span>{VIEWS.map((item) => { const Icon = item.icon; const active = listView === item.id && route.view !== 'recipe'; return <button key={item.id} className={`nav__item${active ? ' is-active' : ''}`} type="button" onClick={() => navigate({ view: item.id })} aria-current={active ? 'page' : undefined}><Icon aria-hidden="true" /><span>{item.label}</span>{item.id === 'saved' && savedRecipes.length > 0 && <b>{savedRecipes.length}</b>}{item.id === 'grocery' && openShoppingCount > 0 && <b>{openShoppingCount}</b>}</button>; })}</nav>
-        <div className="diet-lock"><span><Leaf aria-hidden="true" /></span><div><strong>Vegetarian locked</strong><small>Eggs + dairy allowed · no meat or fish</small></div></div>
-        <div className="sidebar__footer"><button className="sync-card" type="button" onClick={() => navigate({ view: 'settings' })}><span className={`sync-dot sync-dot--${sync.status}`} /><span><strong>{syncLabel}</strong><small>{sync.user ? 'Private Firebase vault' : 'Local-first favorites'}</small></span><ChevronRight aria-hidden="true" /></button><a className="sidebar-docs-link" href={`${import.meta.env.BASE_URL}documentation/`}>Docs</a></div>
+        <button className="brand" type="button" onClick={() => navigate({ view: home })} aria-label="Recipes home"><span className="brand-mark"><Leaf aria-hidden="true" /></span><span><strong>Recipes</strong></span></button>
+        <nav className="nav" aria-label="Primary navigation">{VIEWS.map((item) => { const Icon = item.icon; const active = listView === item.id && route.view !== 'recipe'; return <button key={item.id} className={`nav__item${active ? ' is-active' : ''}`} type="button" onClick={() => navigate({ view: item.id })} aria-current={active ? 'page' : undefined}><Icon aria-hidden="true" /><span>{item.label}</span>{item.id === 'saved' && savedRecipes.length > 0 && <b>{savedRecipes.length}</b>}{item.id === 'grocery' && openShoppingCount > 0 && <b>{openShoppingCount}</b>}</button>; })}</nav>
+        <div className="diet-lock"><span><Leaf aria-hidden="true" /></span><div><strong>Vegetarian only</strong><small>Eggs and dairy, no meat or fish</small></div></div>
+        <div className="sidebar__footer">{sync.user && <button className="sync-card" type="button" onClick={() => navigate({ view: 'settings' })}><span className={`sync-dot sync-dot--${sync.status}`} /><span><strong>{syncLabel}</strong></span><ChevronRight aria-hidden="true" /></button>}<a className="sidebar-docs-link" href={`${import.meta.env.BASE_URL}documentation/`}>Help</a></div>
       </aside>
 
       <main className="main" id="recipes-main" tabIndex={-1}>
-        {route.view !== 'recipe' && <header className="topbar"><div><span className="eyebrow">{listView === 'week' ? weekHeading(weekPlan) : currentView.eyebrow}</span><h1 ref={headingRef} tabIndex={-1}>{currentView.title}</h1></div><div className="topbar__right"><span className="catalog-pill"><Leaf aria-hidden="true" /> Ovo-lacto vegetarian</span></div></header>}
+        {route.view !== 'recipe' && <header className="topbar"><div>{listView === 'week' && <span className="eyebrow">{weekHeading(weekPlan)}</span>}<h1 ref={headingRef} tabIndex={-1}>{currentView.title}</h1></div></header>}
         <div className={route.view === 'recipe' ? 'main__content main__content--recipe' : 'main__content'}>
-          {route.view === 'recipe' && activeRecipe && <RecipeDetail recipe={activeRecipe} saved={savedIds.has(activeRecipe.id)} backLabel={BACK_LABELS[returnViewRef.current]} onBack={() => navigate({ view: returnViewRef.current })} onToggleSave={() => toggleSave(activeRecipe)} onAddToList={() => addRecipeToList(activeRecipe)} onOpenGuide={(guide, amount) => setActiveGuide({ guide, amount })} />}
-          {route.view === 'recipe' && !activeRecipe && <div className="empty-state"><ChefHat aria-hidden="true" /><h2>That recipe moved</h2><p>Browse the current substantial-meal catalog instead.</p><button className="primary-button" type="button" onClick={() => navigate({ view: 'browse' })}>Browse recipes</button></div>}
+          {route.view === 'recipe' && activeRecipe && <RecipeDetail recipe={activeRecipe} saved={savedIds.has(activeRecipe.id)} backLabel={BACK_LABELS[returnViewRef.current]} onBack={() => navigate({ view: returnViewRef.current })} onToggleSave={() => toggleSave(activeRecipe)} onAddToList={(items) => addRecipeToList(activeRecipe, items)} onOpenGuide={(guide, amount) => setActiveGuide({ guide, amount })} />}
+          {route.view === 'recipe' && !activeRecipe && <div className="empty-state"><ChefHat aria-hidden="true" /><h2>We can’t find that recipe</h2><p>The link may be old.</p><button className="primary-button" type="button" onClick={() => navigate({ view: 'browse' })}>Browse recipes</button></div>}
 
-          {route.view === 'week' && <PlannerView plan={weekPlan} onPlanChange={store.setWeekPlan} />}
+          {route.view === 'week' && <PlannerView plan={weekPlan} onPlanChange={store.setWeekPlan} onOpenGrocery={() => navigate({ view: 'grocery' })} />}
 
           {route.view === 'browse' && <div className="page-stack">
-            <section className="pick-intro">
-              <p>Swipe right to keep a meal, left to pass. Time, protein, cuisine, and calories still filter the stack.</p>
-              <label className="hero-search"><span className="sr-only">Search recipes</span><Search aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search paneer, tofu, pasta, Thai, spicy…" autoComplete="off" /></label>
+            <section className="browse-tools">
+              <label className="hero-search"><span className="sr-only">Search recipes</span><Search aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by dish or ingredient" autoComplete="off" /></label>
+              <div className="browse-tools__row">
+                <div className="mode-switch" role="group" aria-label="How to browse"><button type="button" className={browseMode === 'swipe' ? 'is-active' : ''} aria-pressed={browseMode === 'swipe'} onClick={() => chooseMode('swipe')}>Swipe</button><button type="button" className={browseMode === 'list' ? 'is-active' : ''} aria-pressed={browseMode === 'list'} onClick={() => chooseMode('list')}>List</button></div>
+                <label className="sort-select"><span className="sr-only">Sort recipes</span><select value={sort} onChange={(event) => setSort(event.target.value as RecipeSort)}><option value="recommended">Suggested</option><option value="fastest">Fastest</option><option value="protein">Most protein</option><option value="calories">Most calories</option></select></label>
+                <button className={`filter-toggle${filtersOpen || filterCount > 0 ? ' is-active' : ''}`} type="button" onClick={() => setFiltersOpen((value) => !value)} aria-expanded={filtersOpen} aria-controls={filterDrawerId}><SlidersHorizontal aria-hidden="true" /> Filters{filterCount > 0 ? ` (${filterCount})` : ''}</button>
+              </div>
+              {filtersOpen && <div className="filter-drawer" id={filterDrawerId}>
+                <label><span>Time</span><select value={maxMinutes ?? ''} onChange={(event) => setMaxMinutes(event.target.value ? Number(event.target.value) : undefined)}><option value="">Any</option><option value="30">30 min or less</option><option value="45">45 min or less</option></select></label>
+                <label><span>Cuisine</span><select value={cuisine} onChange={(event) => setCuisine(event.target.value)}><option>All</option>{cuisines.map((value) => <option key={value}>{value}</option>)}</select></label>
+                <label><span>Main protein</span><select value={protein} onChange={(event) => setProtein(event.target.value)}><option>All</option>{PROTEIN_FILTERS.map((value) => <option key={value}>{value}</option>)}</select></label>
+                <label><span>Protein per serving</span><select value={minProteinG ?? ''} onChange={(event) => setMinProteinG(event.target.value ? Number(event.target.value) : undefined)}><option value="">Any</option><option value="40">40 g or more</option><option value="50">50 g or more</option></select></label>
+                <label><span>Calories</span><select value={calorieBand} onChange={(event) => setCalorieBand(event.target.value as typeof calorieBand)}>{CALORIE_BANDS.map((band) => <option value={band.id} key={band.id}>{band.label}</option>)}</select></label>
+                {filterCount > 0 && <button type="button" onClick={clearFilters}>Clear filters</button>}
+              </div>}
+              <p className="browse-tools__count">{visibleRecipes.length === STARTER_RECIPES.length ? `${visibleRecipes.length} vegetarian recipes, with eggs and dairy` : `${visibleRecipes.length} of ${STARTER_RECIPES.length} recipes`}</p>
             </section>
-            <section className="filter-panel"><div className="filter-panel__top"><div><ListFilter aria-hidden="true" /><span><strong>{visibleRecipes.length}</strong> recipes match</span></div><div className="filter-panel__actions"><div className="mode-switch" role="group" aria-label="How to browse"><button type="button" className={browseMode === 'swipe' ? 'is-active' : ''} aria-pressed={browseMode === 'swipe'} onClick={() => setBrowseMode('swipe')}>Swipe</button><button type="button" className={browseMode === 'list' ? 'is-active' : ''} aria-pressed={browseMode === 'list'} onClick={() => setBrowseMode('list')}>List</button></div><label className="sort-select"><ArrowUpDown aria-hidden="true" /><select value={sort} onChange={(event) => setSort(event.target.value as RecipeSort)} aria-label="Sort recipes"><option value="recommended">Recommended</option><option value="fastest">Fastest</option><option value="protein">Highest protein</option><option value="calories">Highest calories</option></select></label><button className={`filter-toggle${filtersOpen ? ' is-active' : ''}`} type="button" onClick={() => setFiltersOpen((value) => !value)} aria-expanded={filtersOpen} aria-controls={filterDrawerId}><SlidersHorizontal aria-hidden="true" /> Filters</button></div></div><div className="quick-chips"><button className={maxMinutes === undefined ? 'is-active' : ''} type="button" onClick={() => setMaxMinutes(undefined)} aria-pressed={maxMinutes === undefined}>Any time</button><button className={maxMinutes === 30 ? 'is-active' : ''} type="button" onClick={() => setMaxMinutes(30)} aria-pressed={maxMinutes === 30}>≤ 30 min</button><button className={maxMinutes === 45 ? 'is-active' : ''} type="button" onClick={() => setMaxMinutes(45)} aria-pressed={maxMinutes === 45}>≤ 45 min</button><button className={minProteinG === 40 ? 'is-active' : ''} type="button" onClick={() => setMinProteinG((value) => value === 40 ? undefined : 40)} aria-pressed={minProteinG === 40}>40g+ protein</button></div>{filtersOpen && <div className="filter-drawer" id={filterDrawerId}><label><span>Cuisine</span><select value={cuisine} onChange={(event) => setCuisine(event.target.value)}><option>All</option>{cuisines.map((value) => <option key={value}>{value}</option>)}</select></label><label><span>Main protein</span><select value={protein} onChange={(event) => setProtein(event.target.value)}><option>All</option>{PROTEIN_FILTERS.map((value) => <option key={value}>{value}</option>)}</select></label><label><span>Calories</span><select value={calorieBand} onChange={(event) => setCalorieBand(event.target.value as typeof calorieBand)}>{CALORIE_BANDS.map((band) => <option value={band.id} key={band.id}>{band.label}</option>)}</select></label><button type="button" onClick={() => { setCuisine('All'); setProtein('All'); setMaxMinutes(undefined); setCalorieBand('all'); setMinProteinG(undefined); }}>Reset filters</button></div>}</section>
-            {visibleRecipes.length === 0 ? <div className="empty-state"><Search aria-hidden="true" /><h2>No meals match all of that</h2><p>Clear a filter or search a broader ingredient or cuisine.</p><button className="secondary-button" type="button" onClick={() => { setQuery(''); setCuisine('All'); setProtein('All'); setMaxMinutes(undefined); setCalorieBand('all'); setMinProteinG(undefined); }}>Clear search and filters</button></div> : browseMode === 'swipe' ? <SwipeDeck recipes={visibleRecipes} index={deckIndex} savedIds={savedIds} onOpen={(recipe) => openRecipe(recipe, 'browse')} onChoose={(recipe) => { if (!savedIds.has(recipe.id)) { store.saveRecipe(recipe); setFreshLikes((ids) => [...ids, recipe.id]); } setDeckIndex((current) => current + 1); }} onPass={() => setDeckIndex((current) => current + 1)} onUndo={() => { const previous = visibleRecipes[deckIndex - 1]; if (previous && freshLikes.includes(previous.id)) { store.deleteRecipe(previous.id); setFreshLikes((ids) => ids.filter((id) => id !== previous.id)); } setDeckIndex((current) => Math.max(0, current - 1)); }} onRestart={() => { setDeckIndex(0); setFreshLikes([]); }} /> : <section className="meal-grid" aria-label="Recipe results">{visibleRecipes.map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} saved={savedIds.has(recipe.id)} onOpen={() => openRecipe(recipe, 'browse')} onToggleSave={() => toggleSave(recipe)} />)}</section>}
+            {visibleRecipes.length === 0 ? <div className="empty-state"><Search aria-hidden="true" /><h2>No recipes match</h2><p>Try a shorter search or fewer filters.</p><button className="secondary-button" type="button" onClick={() => { setQuery(''); clearFilters(); }}>Clear search and filters</button></div> : browseMode === 'swipe' ? <SwipeDeck recipes={visibleRecipes} index={deckIndex} savedIds={savedIds} onOpen={(recipe) => openRecipe(recipe, 'browse')} onChoose={(recipe) => { if (!savedIds.has(recipe.id)) { store.saveRecipe(recipe); setFreshLikes((ids) => [...ids, recipe.id]); } setDeckIndex((current) => current + 1); }} onPass={() => setDeckIndex((current) => current + 1)} onUndo={() => { const previous = visibleRecipes[deckIndex - 1]; if (previous && freshLikes.includes(previous.id)) { store.deleteRecipe(previous.id); setFreshLikes((ids) => ids.filter((id) => id !== previous.id)); } setDeckIndex((current) => Math.max(0, current - 1)); }} onRestart={() => { setDeckIndex(0); setFreshLikes([]); }} /> : <><section className="meal-grid" aria-label="Recipe results">{visibleRecipes.slice(0, listLimit).map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} saved={savedIds.has(recipe.id)} onOpen={() => openRecipe(recipe, 'browse')} onToggleSave={() => toggleSave(recipe)} />)}</section>{visibleRecipes.length > listLimit && <button className="secondary-button show-more" type="button" onClick={() => setListLimit((limit) => limit + 24)}>Show more ({visibleRecipes.length - listLimit} left)</button>}</>}
           </div>}
 
-          {route.view === 'saved' && <div className="page-stack"><section className="saved-intro"><div><span className="hero-kicker"><BookmarkCheck aria-hidden="true" /> Your repeat list</span><h2>{savedRecipes.length ? `${savedRecipes.length} saved ${savedRecipes.length === 1 ? 'meal' : 'meals'}` : 'Nothing marked yet'}</h2><p>Bookmarks stay on this device until you sign in. Then they sync.</p></div>{savedRecipes.length > 0 && <button className="secondary-button" type="button" onClick={() => navigate({ view: 'browse' })}>Find another meal</button>}</section>{savedRecipes.length ? <section className="meal-grid">{savedRecipes.map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} saved onOpen={() => openRecipe(recipe, 'saved')} onToggleSave={() => toggleSave(recipe)} />)}</section> : <div className="empty-state"><Bookmark aria-hidden="true" /><h2>Nothing saved yet</h2><p>Hit Save on a card when you want it again.</p><button className="primary-button" type="button" onClick={() => navigate({ view: 'browse' })}>Browse {STARTER_RECIPES.length} recipes</button></div>}</div>}
+          {route.view === 'saved' && <div className="page-stack">{savedRecipes.length ? <section className="meal-grid" aria-label="Saved recipes">{savedRecipes.map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} saved onOpen={() => openRecipe(recipe, 'saved')} onToggleSave={() => toggleSave(recipe)} />)}</section> : <div className="empty-state"><Bookmark aria-hidden="true" /><h2>Nothing saved yet</h2><p>Save a recipe and it shows up here.</p><button className="primary-button" type="button" onClick={() => navigate({ view: 'browse' })}>Find a recipe</button></div>}</div>}
 
-          {route.view === 'grocery' && <div className="page-stack page-stack--narrow"><section className="grocery-hero"><div><span className="hero-kicker"><ShoppingBasket aria-hidden="true" /> Recipe → store</span><h2>{openShoppingCount ? `${openShoppingCount} ingredients left` : 'Your grocery list is clear'}</h2><p>Every catalog ingredient comes with a plain-English explanation, package advice, a budget format, a best-fit format, and live retailer searches.</p></div>{(openShoppingCount > 0 || weekLines.length > 0) && <button className="secondary-button" type="button" onClick={() => void copyGroceryList()}><Copy aria-hidden="true" /> Copy list</button>}</section><form className="quick-add" onSubmit={(event) => { event.preventDefault(); if (containsBlockedDietTerm(shoppingDraft)) return showToast('That item crosses the vegetarian boundary.', 'error'); const added = store.addShoppingItem(shoppingDraft); if (added) { setShoppingDraft(''); showToast(`${added.name} added.`); } }}><input value={shoppingDraft} onChange={(event) => setShoppingDraft(event.target.value)} placeholder="Add another vegetarian item" aria-label="Add grocery item" /><button className="primary-button primary-button--small" type="submit">Add</button></form>
-            <WeekGrocery plan={weekPlan} onAdd={(lines) => { const added = store.addShoppingItems(lines.map((line) => ({ name: line.name, amountLabel: line.amountLabel }))); showToast(added.length ? `${added.length} week ingredients added to the checklist.` : 'Those week ingredients are already on the checklist.'); }} />
-            {shoppingRows.length > 0 ? <div className="grocery-groups">{[...groupedShopping.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([section, items]) => <section className="grocery-group" key={section}><header><div><MapPin aria-hidden="true" /><h3>{section}</h3></div><span>{items.filter((item) => !item.checked).length} left</span></header><div>{[...items].sort((a, b) => Number(a.checked) - Number(b.checked) || a.createdAt.localeCompare(b.createdAt)).map((item) => { const product = STARTER_PRODUCTS.find((candidate) => candidate.name.toLocaleLowerCase() === item.name.toLocaleLowerCase()); const guide = product ? groceryGuideForProductId(product.id) : undefined; const links = retailerLinks(guide?.budget.searchQuery ?? item.name); return <article className={`grocery-row${item.checked ? ' is-checked' : ''}`} key={item.key}><button className="check-button" type="button" onClick={() => { const shouldCheck = !item.checked; item.items.filter((entry) => entry.checked !== shouldCheck).forEach((entry) => store.toggleShoppingItem(entry.id)); }} aria-label={`${item.checked ? 'Uncheck' : 'Check'} ${item.name}`}>{item.checked && <Check aria-hidden="true" />}</button><div className="grocery-row__name"><h4>{item.name}</h4>{item.amountLabel && <p>{item.amountLabel}</p>}</div><div className="grocery-row__actions">{guide && <button className="guide-button" type="button" onClick={() => setActiveGuide({ guide, amount: item.amountLabel })}>Buying guide</button>}<BuyLink href={walmartUrlForIngredientName(item.name)} /><a className="heb-button" href={links.heb} target="_blank" rel="noreferrer">H‑E‑B <ExternalLink aria-hidden="true" /></a></div><button className="icon-button" type="button" onClick={() => item.items.forEach((entry) => store.deleteShoppingItem(entry.id))} aria-label={`Delete ${item.name}`}><X aria-hidden="true" /></button></article>; })}</div></section>)}</div> : weekLines.length === 0 ? <div className="empty-state"><ShoppingBasket aria-hidden="true" /><h2>Choose a recipe first</h2><p>Open a meal and tap “Get all ingredients.” The exact list and buying guides appear here.</p><button className="primary-button" type="button" onClick={() => navigate({ view: 'browse' })}>Find a meal</button></div> : null}
-            {state.shopping.some((item) => item.checked) && <button className="clear-checked" type="button" onClick={store.clearCheckedShopping}><Trash2 aria-hidden="true" /> Clear checked items</button>}<p className="live-price-note live-price-note--panel">Retailer searches may show current local price, stock, or store location when available. This site never scrapes or freezes retailer data.</p></div>}
+          {route.view === 'grocery' && <div className="page-stack page-stack--narrow"><form className="quick-add" onSubmit={(event) => { event.preventDefault(); if (containsBlockedDietTerm(shoppingDraft)) return showToast('This list is vegetarian only.', 'error'); const added = store.addShoppingItem(shoppingDraft); if (added) { setShoppingDraft(''); showToast(`${added.name} added.`); } }}><input value={shoppingDraft} onChange={(event) => setShoppingDraft(event.target.value)} placeholder="Add an item" aria-label="Add grocery item" /><button className="primary-button primary-button--small" type="submit">Add</button></form>
+            <WeekGrocery plan={weekPlan} onAdd={(lines) => { const added = store.addShoppingItems(lines.map((line) => ({ name: line.name, amountLabel: line.amountLabel }))); showToast(added.length ? `${added.length} items added to your list.` : 'Those are already on your list.'); }} />
+            {shoppingRows.length > 0 ? <div className="grocery-groups">{groupedShopping.map(({ aisle, items }) => <section className="grocery-group" key={aisle}><header><h3>{aisle}</h3></header><div>{[...items].sort((a, b) => Number(a.checked) - Number(b.checked) || a.createdAt.localeCompare(b.createdAt)).map((item) => { const product = STARTER_PRODUCTS.find((candidate) => candidate.name.toLocaleLowerCase() === item.name.toLocaleLowerCase()); const guide = product ? groceryGuideForProductId(product.id) : undefined; return <article className={`grocery-row${item.checked ? ' is-checked' : ''}`} key={item.key}><button className="check-button" type="button" onClick={() => { const shouldCheck = !item.checked; item.items.filter((entry) => entry.checked !== shouldCheck).forEach((entry) => store.toggleShoppingItem(entry.id)); }} aria-label={`${item.checked ? 'Uncheck' : 'Check'} ${item.name}`}>{item.checked && <Check aria-hidden="true" />}</button><div className="grocery-row__name"><h4>{item.name}</h4>{item.amountLabel && <p>{item.amountLabel}</p>}</div><div className="grocery-row__actions">{guide && <button className="guide-button" type="button" onClick={() => setActiveGuide({ guide, amount: item.amountLabel })}>Buying tips</button>}{!guide && <BuyLink href={walmartUrlForIngredientName(item.name)} />}</div><button className="icon-button" type="button" onClick={() => item.items.forEach((entry) => store.deleteShoppingItem(entry.id))} aria-label={`Delete ${item.name}`}><X aria-hidden="true" /></button></article>; })}</div></section>)}</div> : <div className="empty-state"><ShoppingBasket aria-hidden="true" /><h2>Your list is empty</h2><p>Add this week’s meals above, or open a recipe and tap “Add to grocery list”.</p><button className="primary-button" type="button" onClick={() => navigate({ view: 'browse' })}>Find a recipe</button></div>}
+            {shoppingRows.length > 0 && <div className="grocery-actions"><button className="secondary-button" type="button" onClick={() => void copyGroceryList()}><Copy aria-hidden="true" /> Copy list</button></div>}{state.shopping.some((item) => item.checked) && <button className="clear-checked" type="button" onClick={store.clearCheckedShopping}><Trash2 aria-hidden="true" /> Clear checked items</button>}</div>}
 
-          {route.view === 'settings' && <div className="page-stack page-stack--narrow"><section className="settings-card"><div className="section-heading"><div><span className="eyebrow">Appearance</span><h2>Theme</h2></div></div><div className="theme-picker">{(['system', 'light', 'dark'] as RecipesSettings['theme'][]).map((theme) => <button key={theme} type="button" className={state.settings.theme === theme ? 'is-active' : ''} onClick={() => store.updateSettings({ theme })} aria-pressed={state.settings.theme === theme}><span>{theme === 'system' ? <Settings2 aria-hidden="true" /> : theme === 'light' ? <Sparkles aria-hidden="true" /> : <Leaf aria-hidden="true" />}</span><div><strong>{theme[0].toUpperCase() + theme.slice(1)}</strong><small>{theme === 'system' ? 'Follow this device' : `${theme} recipe book`}</small></div>{state.settings.theme === theme && <Check aria-hidden="true" />}</button>)}</div></section>
-            <section className="settings-card"><div className="section-heading"><div><span className="eyebrow">Private sync</span><h2>{sync.user ? 'Connected to the owner vault' : 'Keep Saved and Grocery together'}</h2><p>{sync.message ?? (sync.user ? 'Your saved recipes, grocery list, and preferences are privately synchronized.' : 'Everything works locally. Google sign-in adds private cross-device sync.')}</p></div><span className={`status-pill status-pill--${sync.status}`}>{sync.status === 'offline' ? <CloudOff aria-hidden="true" /> : <Cloud aria-hidden="true" />}{syncLabel}</span></div><div className="sync-row"><div className="sync-identity"><span>{sync.user?.displayName?.slice(0, 1).toUpperCase() ?? <Cloud aria-hidden="true" />}</span><div><strong>{sync.user?.displayName ?? 'Local-first mode'}</strong><small>{sync.user?.email ?? `${store.storageMode === 'indexeddb' ? 'IndexedDB + localStorage' : 'localStorage'} on this device`}</small></div></div>{sync.user ? <button className="secondary-button" type="button" onClick={() => void sync.signOut().catch((error) => showToast(error instanceof Error ? error.message : 'Could not sign out.', 'error'))} disabled={sync.signingOut}><LogOut aria-hidden="true" /> {sync.signingOut ? 'Finishing sync…' : 'Sign out'}</button> : <button className="primary-button" type="button" onClick={() => void sync.signIn().catch((error) => showToast(error instanceof Error ? error.message : 'Could not sign in.', 'error'))}><LogIn aria-hidden="true" /> Sign in with Google</button>}</div>{store.storageWarning && <div className="notice notice--warning"><CircleAlert aria-hidden="true" /><div><strong>Storage fallback active</strong><span>{store.storageWarning}</span></div></div>}</section>
-            <section className="settings-card"><div className="section-heading"><div><span className="eyebrow">Data portability</span><h2>Back up your short list</h2><p>Exports contain saved recipes and grocery items. Keep the JSON somewhere private.</p></div></div><div className="settings-actions"><button className="secondary-button" type="button" onClick={exportData}><Download aria-hidden="true" /> Export JSON</button><label className="secondary-button"><Upload aria-hidden="true" /> Import JSON<input className="sr-only" type="file" accept="application/json,.json" onChange={importData} /></label></div></section>
-            <section className="settings-card"><div className="section-heading"><div><span className="eyebrow">Catalog promise</span><h2>What this recipe book is, and is not</h2></div></div><div className="principle-grid"><div><Flame aria-hidden="true" /><strong>Substantial by design</strong><p>Every bundled lunch or dinner is one serving and at least 800 kcal.</p></div><div><Egg aria-hidden="true" /><strong>Ovo-lacto vegetarian</strong><p>Eggs and dairy are allowed; meat, fish, shellfish, animal stock, gelatin, lard, and tallow are not.</p></div><div><Store aria-hidden="true" /><strong>Live store handoff</strong><p>Buying guidance is editorial. Current price, inventory, and store location stay with the retailer.</p></div></div><p className="data-footnote">Macros use typical reference nutrition and are not medical advice. Check current packages for nutrition, allergens, vegetarian enzymes, and formula changes. <a href={`${import.meta.env.BASE_URL}documentation/`}>How Recipes works (docs)</a></p></section>
-            <section className="danger-zone"><div><strong>Clear this device</strong><p>Removes saved recipes, grocery items, the week plan, theme, and pantry stored on this device. A confirmed signed-in cloud copy reloads afterward.</p></div><button type="button" onClick={() => void resetLocalData()}><Trash2 aria-hidden="true" /> Clear local data</button></section></div>}
+          {route.view === 'settings' && <div className="page-stack page-stack--narrow"><section className="settings-card"><div className="section-heading"><div><h2>Theme</h2></div></div><div className="theme-picker">{(['system', 'light', 'dark'] as RecipesSettings['theme'][]).map((theme) => <button key={theme} type="button" className={state.settings.theme === theme ? 'is-active' : ''} onClick={() => store.updateSettings({ theme })} aria-pressed={state.settings.theme === theme}><span>{theme === 'system' ? <Settings2 aria-hidden="true" /> : theme === 'light' ? <Sparkles aria-hidden="true" /> : <Leaf aria-hidden="true" />}</span><div><strong>{theme === 'system' ? 'Match my device' : theme[0].toUpperCase() + theme.slice(1)}</strong></div>{state.settings.theme === theme && <Check aria-hidden="true" />}</button>)}</div></section>
+            <section className="settings-card">
+              <div className="section-heading"><div><h2>Your data</h2><p>{sync.user ? 'Your saved recipes, week plan, and grocery list sync to your account.' : 'Your saved recipes, week plan, and grocery list are kept in this browser. To use them on another device, download a backup here and restore it there.'}</p></div></div>
+              <div className="settings-actions"><button className="secondary-button" type="button" onClick={exportData}><Download aria-hidden="true" /> Download backup</button><label className="secondary-button"><Upload aria-hidden="true" /> Restore backup<input className="sr-only" type="file" accept="application/json,.json" onChange={importData} /></label><button className="secondary-button secondary-button--danger" type="button" onClick={() => void resetLocalData()}><Trash2 aria-hidden="true" /> Clear this browser</button></div>
+              {store.storageWarning && <div className="notice notice--warning"><CircleAlert aria-hidden="true" /><div><strong>Saving may not work here</strong><span>{store.storageWarning}</span></div></div>}
+            </section>
+            <section className="settings-card">
+              <div className="section-heading"><div><h2>About these recipes</h2><p>Every recipe is one full meal of 800 calories or more, vegetarian with eggs and dairy. Calories and macros are added up from USDA and typical values for each ingredient. They’re estimates, not medical advice, so check labels for allergens and exact numbers.</p></div></div>
+              <a className="text-link" href={`${import.meta.env.BASE_URL}documentation/`}>Help and data sources</a>
+            </section>
+            <section className="settings-owner">
+              {sync.user
+                ? <><p>Signed in as {sync.user.displayName ?? sync.user.email}. {syncLabel}.</p><button className="guide-button" type="button" onClick={() => void sync.signOut().catch((error) => showToast(error instanceof Error ? error.message : 'Could not sign out.', 'error'))} disabled={sync.signingOut}>{sync.signingOut ? 'Finishing sync…' : 'Sign out'}</button></>
+                : <><p>Sync between devices is only set up for the site owner.</p><button className="guide-button" type="button" onClick={() => void sync.signIn().catch((error) => showToast(error instanceof Error ? error.message : 'Could not sign in.', 'error'))}>Owner sign-in</button></>}
+              {sync.message && <p role="status">{sync.message}</p>}
+            </section></div>}
         </div>
       </main>
 

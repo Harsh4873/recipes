@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f4efe6" />
+    <meta name="theme-color" content="#f7f7f5" />
     <meta name="color-scheme" content="light dark" />
     <script>
       (function () {
@@ -18,7 +18,7 @@
           if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
           var dark = theme === 'dark' || (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           var color = document.querySelector('meta[name="theme-color"]');
-          if (color) color.setAttribute('content', dark ? '#14110e' : '#f4efe6');
+          if (color) color.setAttribute('content', dark ? '#131512' : '#f7f7f5');
           var scheme = document.querySelector('meta[name="color-scheme"]');
           if (scheme) scheme.setAttribute('content', dark ? 'dark' : 'light');
         } catch (error) {}
@@ -33,7 +33,7 @@
     <meta property="og:description" content="Swipe through vegetarian meals, then cook from exact amounts." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://harsh.bet/recipes/" />
-    <meta property="og:image" content="https://harsh.bet/recipes/social-card.svg" />
+    <meta property="og:image" content="https://harsh.bet/recipes/social-card.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://harsh.bet/recipes/" />
     <link rel="manifest" href="/recipes/manifest.webmanifest" />

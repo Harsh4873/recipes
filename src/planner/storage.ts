@@ -1,6 +1,7 @@
 import type { Recipe, RecipesState } from '../model';
 import { ZERO_NUTRITION } from '../nutrition';
-import { defaultWeekPlan } from './week';
+import { validTargets } from './macros';
+import { defaultWeekPlan, thisWeek } from './week';
 import {
   MEAL_SLOTS,
   type DayPlan,
@@ -28,6 +29,7 @@ interface StoredWeek {
   readonly format?: string;
   readonly weekStart?: string;
   readonly days?: readonly StoredDay[];
+  readonly targets?: unknown;
 }
 
 function storedSlot(slot: MealSlot): StoredSlot {
@@ -56,6 +58,7 @@ export function serializeWeekPlan(plan: WeekPlan): string {
   return JSON.stringify({
     format: WEEK_PLAN_FORMAT,
     weekStart: plan.weekStart,
+    ...(plan.targets ? { targets: plan.targets } : {}),
     days: plan.days.map((day) => ({
       date: day.date,
       slots: {
@@ -87,7 +90,8 @@ export function parseWeekPlan(value: string): WeekPlan | undefined {
     }
     days.push({ date: day.date, slots });
   }
-  return { weekStart: raw.weekStart || days[0].date, days };
+  const targets = validTargets(raw.targets);
+  return { weekStart: raw.weekStart || days[0].date, days, ...(targets ? { targets } : {}) };
 }
 
 export function encodeWeekPlan(plan: WeekPlan, createdAt: string, updatedAt: string): Recipe {
@@ -117,6 +121,8 @@ export function readWeekPlan(recipes: readonly Recipe[]): WeekPlan | undefined {
   return parseWeekPlan(record.description);
 }
 
-export function activeWeekPlan(state: Pick<RecipesState, 'recipes'> | null | undefined): WeekPlan {
-  return (state && readWeekPlan(state.recipes)) || defaultWeekPlan();
+/** The saved plan (or the sample one) with this week's dates, so last week's meals carry over. */
+export function activeWeekPlan(state: Pick<RecipesState, 'recipes'> | null | undefined, today = new Date()): WeekPlan {
+  const saved = state && readWeekPlan(state.recipes);
+  return saved ? thisWeek(saved, today) : defaultWeekPlan(today);
 }

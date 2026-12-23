@@ -141,7 +141,7 @@ describe('safe sign-out', () => {
     tracker.beginWrite(local);
     tracker.acknowledgeWrite(local);
 
-    expect(() => tracker.assertLatestServerAcknowledged(local)).toThrow(/owner vault/i);
+    expect(() => tracker.assertLatestServerAcknowledged(local)).toThrow(/confirm the last sync/i);
 
     tracker.acknowledgeServerState(local);
     expect(() => tracker.assertLatestServerAcknowledged(local)).not.toThrow();

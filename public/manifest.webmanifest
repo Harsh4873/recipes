@@ -8,7 +8,7 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#14110e",
+  "background_color": "#131512",
   "theme_color": "#241910",
   "categories": ["food", "lifestyle", "utilities"],
   "icons": [

@@ -1,6 +1,6 @@
 # Recipes
 
-Recipes is a recipe-first vegetarian meal library at `harsh.bet/recipes/`. It presents 100 substantial lunches and dinners with deterministic macros, clear cooking steps, and practical grocery guidance.
+Recipes is a vegetarian meal library at `harsh.bet/recipes/`: 114 lunches and dinners with exact amounts, a week planner, and a grocery list sorted by aisle.
 
 ## Product boundaries
 

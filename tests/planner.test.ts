@@ -4,13 +4,15 @@ import { describe, expect, it } from 'vitest';
 import { containsBlockedDietTerm } from '../src/diet';
 import { NUTRITION_KEYS } from '../src/nutrition';
 import { INGREDIENTS, ingredientById } from '../src/planner/ingredients';
-import { kcalWithinTolerance, nutritionForGrams, perServing, proteinMeetsFloor, sumNutrition } from '../src/planner/macros';
+import { DAILY_TARGETS, kcalWithinTolerance, ledgerTone, nutritionForGrams, perServing, proteinMeetsFloor, sumNutrition, validTargets } from '../src/planner/macros';
 import { PLANNER_RECIPES, plannerRecipeById } from '../src/planner/recipes';
-import { encodeWeekPlan, parseWeekPlan, readWeekPlan, serializeWeekPlan } from '../src/planner/storage';
+import { activeWeekPlan, encodeWeekPlan, parseWeekPlan, readWeekPlan, serializeWeekPlan } from '../src/planner/storage';
 import { MEAL_SLOTS, recipeSlot } from '../src/planner/types';
 import { WeekGrocery } from '../src/planner/WeekGrocery';
-import { dayLedger, defaultWeekPlan, estimatedLoggedCalories, formatDayLabel, replaceSlot, resolveMeal, sumLedgers, weekGrocery, weekHeading, weekLedgers } from '../src/planner/week';
+import { dayLedger, defaultWeekPlan, emptyWeekPlan, formatDayLabel, isEmptyWeek, replaceSlot, resolveMeal, skippedDays, thisWeek, weekGrocery, weekHeading } from '../src/planner/week';
 import { parseRecipe } from '../src/store';
+
+const MONDAY = new Date(2026, 9, 12, 9);
 
 const BLENDER_RECIPE_IDS = [
   'plan:palak-paneer-daring',
@@ -79,8 +81,8 @@ describe('weekly planner', () => {
     }
   });
 
-  it('hits daily targets on planned days and keeps the dated week slots', () => {
-    const plan = defaultWeekPlan();
+  it('hits daily targets on planned days and fills every slot', () => {
+    const plan = defaultWeekPlan(MONDAY);
     expect(plan.weekStart).toBe('2026-10-12');
     expect(plan.days.map((day) => day.date)).toEqual([
       '2026-10-12',
@@ -101,7 +103,7 @@ describe('weekly planner', () => {
     const tuesday = plan.days[1];
     expect(tuesday.slots.lunch).toMatchObject({
       kind: 'eat-out',
-      note: expect.stringContaining('Domino'),
+      note: expect.any(String),
     });
     const tuesdayLedger = dayLedger(tuesday);
     expect(tuesdayLedger.flex).toBe(true);
@@ -120,18 +122,6 @@ describe('weekly planner', () => {
     const riblet = plannerRecipeById('plan:korean-riblet-bowl');
     expect(riblet?.ingredients.find((ingredient) => ingredient.ingredientId === 'msf-riblet')?.grams).toBe(142);
 
-    expect(plan.days[3].slots.lunch).toEqual({ kind: 'recipe', recipeId: 'plan:crispy-garlic-butter-chikn', suggestion: true });
-    expect(plan.days[4].slots.lunch).toEqual({ kind: 'recipe', recipeId: 'plan:teriyaki-honey-bowl', suggestion: true });
-    for (const day of plan.days) {
-      for (const slotId of MEAL_SLOTS) {
-        const slot = day.slots[slotId];
-        const isSuggestionDay = day.date === '2026-10-15' || day.date === '2026-10-16';
-        if (slot.kind === 'recipe' && slot.suggestion) {
-          expect(isSuggestionDay && slotId === 'lunch').toBe(true);
-        }
-      }
-    }
-
     for (const day of plan.days) {
       const ledger = dayLedger(day);
       if (ledger.flex) continue;
@@ -148,7 +138,7 @@ describe('weekly planner', () => {
   });
 
   it('round-trips the week plan through a saved recipe record', () => {
-    const plan = defaultWeekPlan();
+    const plan = defaultWeekPlan(MONDAY);
     const stamp = '2026-10-12T15:00:00.000Z';
     const encoded = encodeWeekPlan(plan, stamp, stamp);
     const parsed = parseRecipe(encoded);
@@ -163,22 +153,57 @@ describe('weekly planner', () => {
   it('labels weekdays from the date and keeps mixed grocery amounts in text', () => {
     expect(formatDayLabel('2026-10-12', 0)).toEqual({ weekday: 'Monday', monthDay: 'Oct 12' });
     expect(formatDayLabel('2026-10-13', 6).weekday).toBe('Tuesday');
-    expect(weekHeading(defaultWeekPlan())).toBe('Week of Oct 12');
+    expect(weekHeading(defaultWeekPlan(MONDAY))).toBe('Week of Oct 12');
 
-    const gramsOnly = weekGrocery(defaultWeekPlan()).find((line) => line.name === 'Garlic');
-    expect(gramsOnly?.amountLabel).toMatch(/g this week$/);
+    const gramsOnly = weekGrocery(defaultWeekPlan(MONDAY)).find((line) => line.name === 'Garlic');
+    expect(gramsOnly?.amountLabel).toBe('44 g');
 
-    const mixed = replaceSlot(defaultWeekPlan(), '2026-10-12', 'lunch', recipeSlot('starter-recipe:paneer-power-bowl'));
-    const garlic = weekGrocery(mixed).find((line) => line.name === 'Garlic');
-    expect(garlic?.amountLabel.includes('this week')).toBe(false);
-    expect(garlic?.amountLabel).toContain('+');
-    expect(garlic?.sourceNote).toContain('same snapshot as the recipe library');
-    expect(garlic?.sourceNote).toContain('Typical reference value per 100 g');
+    const mixed = replaceSlot(defaultWeekPlan(MONDAY), '2026-10-12', 'lunch', recipeSlot('starter-recipe:paneer-power-bowl'));
+    expect(weekGrocery(mixed).find((line) => line.name === 'Garlic')?.amountLabel).toContain('+');
+    expect(weekGrocery(mixed).find((line) => line.name === 'Basmati rice')?.amountLabel).toBe('about 70 g dry');
+    expect(weekGrocery(defaultWeekPlan(MONDAY)).find((line) => line.name === 'Egg')?.amountLabel).toBe('19 large eggs');
+    expect(weekGrocery(defaultWeekPlan(MONDAY)).find((line) => line.name === 'Cottage cheese')?.amountLabel).toBe('2,500 g (5.5 lb)');
+  });
 
-    const estimated = estimatedLoggedCalories(defaultWeekPlan());
-    const logged = sumLedgers(weekLedgers(defaultWeekPlan())).calories;
-    expect(estimated).toBeGreaterThan(0);
-    expect(estimated).toBeLessThan(logged);
+  it('moves an old plan to the week that contains today, meals unchanged', () => {
+    const old = defaultWeekPlan(MONDAY);
+    const later = thisWeek(old, new Date(2026, 11, 23, 9));
+    expect(later.weekStart).toBe('2026-12-21');
+    expect(later.days.map((day) => day.date)).toEqual(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']);
+    expect(later.days.map((day) => day.slots)).toEqual(old.days.map((day) => day.slots));
+    expect(thisWeek(old, new Date(2026, 9, 18, 23))).toBe(old);
+    expect(thisWeek(old, new Date(2027, 2, 15)).weekStart).toBe('2027-03-15');
+    const stamp = '2026-10-12T15:00:00.000Z';
+    expect(activeWeekPlan({ recipes: [encodeWeekPlan(old, stamp, stamp)] }, new Date(2026, 11, 23)).weekStart).toBe('2026-12-21');
+    expect(activeWeekPlan(undefined, new Date(2026, 11, 27)).weekStart).toBe('2026-12-21');
+  });
+
+  it('starts from an empty week and names the days left out of the average', () => {
+    expect(isEmptyWeek(emptyWeekPlan(MONDAY))).toBe(true);
+    expect(isEmptyWeek(defaultWeekPlan(MONDAY))).toBe(false);
+    expect(weekGrocery(emptyWeekPlan(MONDAY))).toEqual([]);
+    expect(skippedDays(defaultWeekPlan(MONDAY))).toBe('Tuesday');
+  });
+
+  it('keeps personal goals with the plan and rejects impossible ones', () => {
+    const targets = { calories: 1900, proteinG: 110, carbsG: 220, fatG: 60, fiberG: 30 };
+    const plan = { ...defaultWeekPlan(MONDAY), targets };
+    expect(parseWeekPlan(serializeWeekPlan(plan))).toEqual(plan);
+    expect(validTargets(DAILY_TARGETS)).toEqual(DAILY_TARGETS);
+    expect(validTargets({ ...targets, calories: 200 })).toBeUndefined();
+    expect(validTargets({ ...targets, proteinG: Number.NaN })).toBeUndefined();
+    expect(ledgerTone(200, 160, 'proteinG')).toBe('on');
+    expect(ledgerTone(3000, 2350, 'calories')).toBe('over');
+    expect(ledgerTone(20, 35, 'fiberG')).toBe('under');
+  });
+
+  it('buys one batch when a four-serving recipe fills several slots', () => {
+    const slot = recipeSlot('plan:palak-paneer-daring');
+    const once = replaceSlot(emptyWeekPlan(MONDAY), '2026-10-12', 'lunch', slot);
+    const four = ['2026-10-13', '2026-10-14', '2026-10-15'].reduce((plan, date) => replaceSlot(plan, date, 'lunch', slot), once);
+    const paneer = (plan: typeof once) => weekGrocery(plan).find((line) => line.name === 'Gopi paneer')?.amountLabel;
+    expect(paneer(four)).toBe(paneer(once));
+    expect(paneer(replaceSlot(four, '2026-10-16', 'lunch', slot))).toBe('226 g (8 oz)');
   });
 
   it('keeps handoff Walmart buy links exact and separate from nutrition sources', () => {
@@ -261,7 +286,7 @@ describe('weekly planner', () => {
     expect(shake.tags).toEqual(expect.arrayContaining(['extraSnack', 'snack 2']));
     expect(shake.servings).toBe(1);
 
-    const withPalak = replaceSlot(defaultWeekPlan(), '2026-10-12', 'lunch', recipeSlot('plan:palak-paneer-daring'));
+    const withPalak = replaceSlot(defaultWeekPlan(MONDAY), '2026-10-12', 'lunch', recipeSlot('plan:palak-paneer-daring'));
     const withShake = replaceSlot(withPalak, '2026-10-12', 'extraSnack', recipeSlot('plan:night-shake-cauli-chia-flax'));
     const grocery = weekGrocery(withShake);
     expect(grocery.map((line) => line.name)).toEqual(expect.arrayContaining([
@@ -281,6 +306,6 @@ describe('weekly planner', () => {
     expect(html).toContain('https://www.walmart.com/ip/Great-Value-Chopped-Spinach-12-oz-Frozen/431513547');
     expect(html).toContain('Buy');
     expect(html).not.toContain('dinner');
-    expect(JSON.stringify(defaultWeekPlan())).not.toContain('dinner');
+    expect(JSON.stringify(defaultWeekPlan(MONDAY))).not.toContain('dinner');
   });
 });

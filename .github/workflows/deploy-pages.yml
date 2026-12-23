@@ -67,7 +67,7 @@ jobs:
           test -f dist/index.html
           test -f dist/favicon.svg
           test -f dist/app-icon.svg
-          test -f dist/social-card.svg
+          test -f dist/social-card.png
           test -f dist/manifest.webmanifest
           test -f dist/sw.js
           test -d dist/assets

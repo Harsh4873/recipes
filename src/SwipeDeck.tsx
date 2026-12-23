@@ -1,7 +1,6 @@
 import { Heart, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Recipe } from './model';
-import { partialReferenceNotes } from './nutrition';
 import { plateCredit, plateForRecipe, plateSrc } from './plates';
 import { swipeOutcome } from './swipe';
 
@@ -64,15 +63,14 @@ export function SwipeDeck({ recipes, index, savedIds, onOpen, onChoose, onPass, 
   if (!recipe) {
     return (
       <div className="deck-end">
-        <h2>That's the stack</h2>
-        <p>Every meal in this filter has gone by. Start over, or loosen a filter.</p>
+        <h2>That’s all of them</h2>
+        <p>Start over, or change the filters to see more.</p>
         <button className="primary-button" type="button" onClick={onRestart}>Start over</button>
       </div>
     );
   }
 
   const upcoming = recipes.slice(index, index + 3);
-  const catalogNote = partialReferenceNotes(recipe).find((note) => note.includes('not interchangeable'));
   const cookOpacity = Math.min(1, Math.max(0, dx / 90));
   const skipOpacity = Math.min(1, Math.max(0, -dx / 90));
   const saved = savedIds.has(recipe.id);
@@ -84,7 +82,7 @@ export function SwipeDeck({ recipes, index, savedIds, onOpen, onChoose, onPass, 
         tabIndex={0}
         role="group"
         aria-roledescription="swipe stack"
-        aria-label={`${recipe.title}, ${index + 1} of ${recipes.length}. Arrow left passes, arrow right keeps it.`}
+        aria-label={`${recipe.title}, ${index + 1} of ${recipes.length}. Left arrow skips, right arrow saves.`}
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget) return;
           if (event.key === 'ArrowLeft') { event.preventDefault(); commit('left'); }
@@ -156,33 +154,29 @@ export function SwipeDeck({ recipes, index, savedIds, onOpen, onChoose, onPass, 
                 <img src={plateSrc(itemPlate)} alt={top ? itemPlate.alt : ''} draggable={false} loading={top ? 'eager' : 'lazy'} />
                 {top && (
                   <>
-                    <span className="deck-stamp deck-stamp--cook" style={{ opacity: fly === 'right' ? 1 : cookOpacity }} aria-hidden="true">Like</span>
-                    <span className="deck-stamp deck-stamp--skip" style={{ opacity: fly === 'left' ? 1 : skipOpacity }} aria-hidden="true">Nope</span>
+                    <span className="deck-stamp deck-stamp--cook" style={{ opacity: fly === 'right' ? 1 : cookOpacity }} aria-hidden="true">Save</span>
+                    <span className="deck-stamp deck-stamp--skip" style={{ opacity: fly === 'left' ? 1 : skipOpacity }} aria-hidden="true">Skip</span>
                   </>
                 )}
               </div>
               {top && (
                 <div className="deck-bio">
-                  <p className="deck-card__meta">{item.cuisine} · {item.tags[2] ?? 'vegetarian'} · {item.prepMinutes + item.cookMinutes} min</p>
                   <h2>{item.title}</h2>
-                  <p className="deck-card__macros">{formatNumber(item.nutritionPerServing.calories)} kcal · {formatNumber(item.nutritionPerServing.proteinG)}g protein</p>
-                  {catalogNote && <p className="deck-card__note">{catalogNote}</p>}
-                  <a href={itemPlate.source} target="_blank" rel="noreferrer" title={`${itemPlate.artist}, ${itemPlate.license}`}>{plateCredit(itemPlate)}</a>
-                  <button type="button" className="deck-details" onClick={() => onOpen(item)}>Open recipe</button>
-                  {saved ? <p className="deck-kept">Already in Saved</p> : null}
+                  <p className="deck-card__meta">{item.cuisine}, {item.prepMinutes + item.cookMinutes} min, {formatNumber(item.nutritionPerServing.calories)} kcal, {formatNumber(item.nutritionPerServing.proteinG)} g protein</p>
+                  <button type="button" className="secondary-button" onClick={() => onOpen(item)}>{saved ? 'Open recipe (saved)' : 'Open recipe'}</button>
+                  <a href={itemPlate.source} target="_blank" rel="noreferrer" title={`${itemPlate.artist}, ${itemPlate.license}`}>Photo: {plateCredit(itemPlate)}</a>
                 </div>
               )}
             </article>
           );
         })}
       </div>
-      <p className="deck-count">{recipes.length - index} left in this filter</p>
-      <div className="deck-actions">
+            <div className="deck-actions">
         <button className="deck-round deck-round--undo" type="button" aria-label="Undo" onClick={onUndo} disabled={index === 0 || fly !== null}><RotateCcw aria-hidden="true" /></button>
-        <button className="deck-round deck-round--nope" type="button" aria-label="Pass" onClick={() => commit('left')}><X aria-hidden="true" /></button>
-        <button className="deck-round deck-round--like" type="button" aria-label="Like" onClick={() => commit('right')}><Heart aria-hidden="true" /></button>
+        <button className="deck-round deck-round--nope" type="button" aria-label="Skip" onClick={() => commit('left')}><X aria-hidden="true" /></button>
+        <button className="deck-round deck-round--like" type="button" aria-label="Save" onClick={() => commit('right')}><Heart aria-hidden="true" /></button>
       </div>
-      <p className="deck-hint">Swipe right to keep it, left to pass. Open recipe if you want the steps first.</p>
+      <p className="deck-hint">Swipe right to save, left to skip. {recipes.length - index} left.</p>
     </div>
   );
 }

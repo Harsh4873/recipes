@@ -95,7 +95,7 @@ export function plateSrc(entry: Plate): string {
 
 export function plateCredit(entry: Plate): string {
   const artist = entry.artist.replace(/ from .+$/, '');
-  return `${artist} · ${entry.license}`;
+  return `${artist}, ${entry.license}`;
 }
 
 export function plateForRecipe(recipe: Pick<Recipe, 'id' | 'title' | 'cuisine' | 'tags'>): Plate {

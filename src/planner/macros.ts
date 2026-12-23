@@ -1,7 +1,8 @@
 import type { Nutrition } from '../model';
+import type { DailyTargets } from './types';
 import { addNutrition, roundNutrition, scaleNutrition, ZERO_NUTRITION } from '../nutrition';
 
-export const DAILY_TARGETS = Object.freeze({
+export const DAILY_TARGETS: DailyTargets = Object.freeze({
   calories: 2350,
   proteinG: 160,
   carbsG: 280,
@@ -16,12 +17,34 @@ export const LEDGER_KEYS = ['calories', 'proteinG', 'carbsG', 'fatG', 'fiberG'] 
 export type LedgerKey = (typeof LEDGER_KEYS)[number];
 
 export const LEDGER_LABELS: Readonly<Record<LedgerKey, string>> = {
-  calories: 'kcal',
-  proteinG: 'protein',
-  carbsG: 'carbs',
-  fatG: 'fat',
-  fiberG: 'fiber',
+  calories: 'Calories',
+  proteinG: 'Protein',
+  carbsG: 'Carbs',
+  fatG: 'Fat',
+  fiberG: 'Fiber',
 };
+
+/** Allowed range for each goal a person can set. */
+export const TARGET_LIMITS: Readonly<Record<LedgerKey, readonly [number, number]>> = {
+  calories: [1000, 6000],
+  proteinG: [20, 400],
+  carbsG: [20, 900],
+  fatG: [15, 300],
+  fiberG: [5, 100],
+};
+
+export function validTargets(value: unknown): DailyTargets | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const raw = value as Record<string, unknown>;
+  const result = {} as Record<LedgerKey, number>;
+  for (const key of LEDGER_KEYS) {
+    const amount = raw[key];
+    const [low, high] = TARGET_LIMITS[key];
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < low || amount > high) return undefined;
+    result[key] = Math.round(amount);
+  }
+  return result;
+}
 
 export const LEDGER_UNITS: Readonly<Record<LedgerKey, string>> = {
   calories: 'kcal',
@@ -46,11 +69,12 @@ export function perServing(total: Nutrition, servings: number): Nutrition {
 
 export type LedgerTone = 'under' | 'on' | 'over';
 
-export function ledgerTone(actual: number, target: number): LedgerTone {
+/** Going past the protein or fiber goal is fine, so only calories, carbs and fat can be over. */
+export function ledgerTone(actual: number, target: number, key: LedgerKey = 'calories'): LedgerTone {
   if (target <= 0) return 'on';
   const ratio = actual / target;
   if (ratio < 1 - KCAL_TOLERANCE) return 'under';
-  if (ratio > 1 + KCAL_TOLERANCE) return 'over';
+  if (ratio > 1 + KCAL_TOLERANCE && key !== 'proteinG' && key !== 'fiberG') return 'over';
   return 'on';
 }
 

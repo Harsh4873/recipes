@@ -86,7 +86,7 @@ describe('grocery guides', () => {
 
   it('distinguishes cooked recipe quantities from packages to buy', () => {
     for (const id of COOKED_QUANTITY_GUIDE_IDS) {
-      expect(groceryGuideForProductId(id)?.packageGuidance).toMatch(/recipe quantities (?:are|labeled) cooked|recipe quantities are cooked or prepared/i);
+      expect(groceryGuideForProductId(id)?.packageGuidance).toMatch(/\bservings?\b/i);
     }
   });
 

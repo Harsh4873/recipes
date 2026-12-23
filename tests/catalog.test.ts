@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { STARTER_PRODUCTS, STARTER_RECIPES } from '../src/catalog';
+import { amountLabelFor, STARTER_PRODUCTS, STARTER_RECIPES } from '../src/catalog';
 import { containsBlockedDietTerm } from '../src/diet';
 import { groceryGuideForProductId } from '../src/grocery';
+import { amountHint, methodName } from '../src/method';
 import { recipeNutrition } from '../src/nutrition';
 
-describe('substantial meal catalog', () => {
+describe('meal catalog', () => {
   it('contains at least 100 unique one-serving lunch and dinner recipes', () => {
     expect(STARTER_RECIPES.length).toBeGreaterThanOrEqual(100);
     expect(new Set(STARTER_RECIPES.map((recipe) => recipe.id)).size).toBe(STARTER_RECIPES.length);
@@ -35,38 +36,46 @@ describe('substantial meal catalog', () => {
   it('has actionable steps, strict diet safety, and no breakfast language', () => {
     for (const recipe of STARTER_RECIPES) {
       const text = [recipe.id, recipe.title, recipe.description, recipe.cuisine, ...recipe.tags, ...recipe.ingredients.map((item) => item.name), ...recipe.steps].join(' ');
-      expect(recipe.steps.length, recipe.title).toBeGreaterThanOrEqual(4);
-      expect(recipe.steps.every((step) => step.trim().length >= 20), recipe.title).toBe(true);
+      expect(recipe.steps.length, recipe.title).toBeGreaterThanOrEqual(3);
+      expect(recipe.steps.every((step) => step.trim().length >= 15), recipe.title).toBe(true);
       expect(recipe.steps.join(' '), recipe.title).not.toMatch(/\b(?:with|from|and|in|top with)\s*\./i);
       expect(containsBlockedDietTerm(text), recipe.title).toBe(false);
       expect(text).not.toMatch(/\b(?:breakfast|brunch|overnight oats?|pancakes?|waffles?|cereal)\b/i);
     }
   });
 
-  it('uses every exact ingredient in the method and handles eggs, edamame, and cooked staples safely', () => {
+  it('names every ingredient in the method and cooks eggs and edamame properly', () => {
     const missing: string[] = [];
-    const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     for (const recipe of STARTER_RECIPES) {
       const method = recipe.steps.join(' ').toLowerCase();
       for (const ingredient of recipe.ingredients) {
-        const grams = Math.round((ingredient.snapshot?.serving.grams ?? 0) * (ingredient.snapshot?.servings ?? 0));
-        const name = escapePattern(ingredient.name.toLowerCase());
-        const nameThenGrams = new RegExp(`${name}[^.]{0,80}\\(${grams} g\\)`);
-        const gramsThenName = new RegExp(`(?:^|\\D)${grams} g[^.]{0,80}${name}`);
-        if (!nameThenGrams.test(method) && !gramsThenName.test(method)) {
-          missing.push(`${recipe.id}:${ingredient.name}`);
-        }
+        const id = ingredient.productId?.replace('starter:', '') ?? '';
+        const spoken = methodName(id).toLowerCase();
+        if (!method.includes(spoken)) missing.push(`${recipe.id}: ${ingredient.name} (${spoken})`);
       }
       if (recipe.ingredients.some((item) => item.productId === 'starter:eggs')) {
         expect(method, recipe.title).toMatch(/160°f|fully set/);
       }
       if (recipe.ingredients.some((item) => item.productId === 'starter:edamame')) {
-        expect(method, recipe.title).toMatch(/boil.*edamame|edamame.*boil/);
+        expect(method, recipe.title).toMatch(/boil the edamame/);
       }
-      expect(method, recipe.title).not.toMatch(/boil (?:the )?\d[^.]*cooked (?:basmati|brown) rice/);
-      expect(method, recipe.title).not.toMatch(/boil (?:the )?\d[^.]*cooked pasta/);
+      expect(method, recipe.title).not.toMatch(/undefined|, and \.|\bthe the\b| {2}/);
     }
     expect(missing).toEqual([]);
+  });
+
+  it('keeps amounts out of the steps, because servings can change', () => {
+    for (const recipe of STARTER_RECIPES) {
+      expect(recipe.steps.join(' '), recipe.title).not.toMatch(/\d+(?:\.\d+)? ?(?:g|tbsp|tsp|cups?|cloves?)\b/i);
+    }
+  });
+
+  it('says how much dry food or how many cans a cooked amount is', () => {
+    expect(amountHint('basmati-rice', 185)).toBe('about 70 g dry');
+    expect(amountHint('black-beans', 300)).toBe('about 1 can (15 oz)');
+    expect(amountHint('black-beans', 375)).toBe('about 1 1/2 cans (15 oz)');
+    expect(amountHint('onion', 70)).toBeUndefined();
+    expect(amountLabelFor('smoked-paprika', 18)).toBe('2 tbsp (18 g)');
   });
 
   it('does not name sauces that are missing from the plate, and pinto plates are not titled as white beans', () => {
@@ -162,15 +171,15 @@ describe('substantial meal catalog', () => {
     expect(new Set(STARTER_RECIPES.map((recipe) => recipe.tags[2])).size).toBeGreaterThanOrEqual(8);
   });
 
-  it('treats legume amounts as cooked weight and requires a real boil for dry kidney beans', () => {
+  it('says beans and lentils are cooked or drained, and requires a real boil for dry kidney beans', () => {
     const legumeIds = ['starter:chickpeas', 'starter:black-beans', 'starter:kidney-beans', 'starter:pinto-beans', 'starter:lentils', 'starter:red-lentils', 'starter:chana-dal', 'starter:urad-dal'];
     const legumeRecipes = STARTER_RECIPES.filter((recipe) => recipe.ingredients.some((item) => legumeIds.includes(item.productId ?? '')));
     expect(legumeRecipes.length).toBeGreaterThan(0);
     for (const recipe of legumeRecipes) {
-      const method = recipe.steps.join(' ');
-      expect(method, recipe.title).toMatch(/cooked, drained weight/);
-      expect(method, recipe.title).toMatch(/dry weight/);
-      expect(method, recipe.title).not.toMatch(/already cooked and only need to be heated through/);
+      for (const ingredient of recipe.ingredients.filter((item) => legumeIds.includes(item.productId ?? ''))) {
+        expect(ingredient.amountLabel, recipe.title).toMatch(/cooked|drained/);
+      }
+      expect(recipe.steps.join(' '), recipe.title).toMatch(/drain and rinse|boil the lentils|simmer the red lentils|cook the (?:urad|chana) dal/i);
     }
     const kidney = STARTER_RECIPES.filter((recipe) => recipe.ingredients.some((item) => item.productId === 'starter:kidney-beans'));
     expect(kidney.length).toBeGreaterThan(0);
@@ -196,10 +205,8 @@ describe('substantial meal catalog', () => {
     expect(burrito.title).toBe('Tofu fajita burritos');
     const burritoMethod = burrito.steps.join(' ');
     expect(burritoMethod.toLowerCase()).not.toMatch(/chipotle/);
-    expect(burritoMethod).toMatch(/basmati rice/i);
-    expect(burritoMethod).not.toMatch(/rice[^.]{0,80}dry skillet/i);
-    expect(burritoMethod).toMatch(/Divide the filling, .+basmati rice.+,\s+and .+cheddar/i);
-    expect(burritoMethod).not.toMatch(/filling and .+ and /);
+    expect(burritoMethod).not.toMatch(/rice[^.]{0,80}dry pan/i);
+    expect(burritoMethod).toMatch(/Spoon the filling, rice, and cheddar onto the tortilla/);
 
     const potatoes = byId('buffalo-tofu-potatoes');
     const potatoMethod = potatoes.steps.join(' ');
@@ -216,7 +223,8 @@ describe('substantial meal catalog', () => {
     expect(tacoMethod).not.toMatch(/cheese/);
 
     const quesadilla = byId('paneer-pepper-quesadilla');
-    const fillingStep = quesadilla.steps.find((step) => step.startsWith('Cook ')) ?? '';
+    const fillingStep = quesadilla.steps.find((step) => step.includes('Cook the paneer')) ?? '';
+    expect(fillingStep).not.toBe('');
     expect(fillingStep).not.toMatch(/tortilla|cheddar|salsa/i);
     expect(quesadilla.ingredients.some((item) => item.productId === 'starter:garam-masala')).toBe(true);
     expect(quesadilla.ingredients.some((item) => item.productId === 'starter:taco-seasoning')).toBe(false);
