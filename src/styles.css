@@ -109,8 +109,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 252px minmax(0, 1fr); }
 .sidebar { position: sticky; top: 0; height: 100vh; padding: 22px 17px 18px; display: flex; flex-direction: column; background: color-mix(in srgb, var(--surface) 94%, var(--green-soft)); border-right: 1px solid var(--line); z-index: 30; }
 .brand { display: flex; align-items: center; gap: 12px; width: 100%; padding: 5px; border: 0; background: none; text-align: left; }
-.brand-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; color: #fffaf4; background: var(--accent); }
-.brand-mark svg { width: 23px; height: 23px; }
+.brand-mark { display: block; width: 42px; height: 42px; }
 .brand > span:last-child { min-width: 0; display: grid; gap: 2px; }
 .brand strong { font-size: 17px; letter-spacing: -0.02em; }
 .brand small { color: var(--text-faint); font-size: 13px; line-height: 1.2; }

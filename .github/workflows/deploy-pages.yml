@@ -65,8 +65,8 @@ jobs:
         run: |
           set -euo pipefail
           test -f dist/index.html
-          test -f dist/favicon.svg
-          test -f dist/app-icon.svg
+          test -f dist/favicon.png
+          test -f dist/apple-touch-icon.png
           test -f dist/social-card.png
           test -f dist/manifest.webmanifest
           test -f dist/sw.js
@@ -76,9 +76,9 @@ jobs:
           grep -Fq 'src="/recipes/assets/' dist/index.html
           grep -Fq 'href="/recipes/assets/' dist/index.html
           grep -Fq 'href="/recipes/manifest.webmanifest"' dist/index.html
-          grep -Fq 'href="/recipes/favicon.svg"' dist/index.html
+          grep -Fq 'href="/recipes/favicon.png"' dist/index.html
           grep -Fq 'href="https://harsh.bet/recipes/"' dist/index.html
-          grep -Fq 'self.registration.scope' dist/sw.js
+          grep -Fq "const APP = '/recipes/'" dist/sw.js
           grep -R -Fq 'sw.js' dist/assets
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
@@ -86,7 +86,7 @@ jobs:
           if (manifest.id !== '/recipes/' || manifest.start_url !== '/recipes/' || manifest.scope !== '/recipes/') {
             throw new Error('Recipes manifest paths must stay rooted at /recipes/.');
           }
-          if (!(manifest.icons ?? []).some((icon) => icon.src === '/recipes/app-icon.svg')) {
+          if (!(manifest.icons ?? []).some((icon) => icon.src === '/recipes/icon-512.png')) {
             throw new Error('Recipes manifest is missing its app icon.');
           }
           NODE

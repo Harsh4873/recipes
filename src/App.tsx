@@ -495,7 +495,7 @@ function App() {
   };
   const resetLocalData = async () => { if (sync.user && sync.status !== 'synced') return showToast('Wait for sync to finish, or download a backup, before clearing.', 'error'); if (!window.confirm('Clear your saved recipes, week plan, and grocery list from this browser? This can’t be undone.')) return; try { await store.clearLocalData(); if (sync.user) window.location.reload(); else showToast('Cleared.'); } catch (error) { showToast(error instanceof Error ? error.message : 'Could not clear local data safely.', 'error'); } };
 
-  if (!store.hydrated || !state) return <main className="loading-screen"><span className="brand-mark"><Leaf aria-hidden="true" /></span><LoaderCircle className="spin" aria-hidden="true" /><p>Opening recipes…</p></main>;
+  if (!store.hydrated || !state) return <main className="loading-screen"><img className="brand-mark" src={`${import.meta.env.BASE_URL}favicon.png`} alt="" width="42" height="42" /><LoaderCircle className="spin" aria-hidden="true" /><p>Opening recipes…</p></main>;
 
   const listView: ListView = route.view === 'recipe' ? returnViewRef.current : route.view;
   const currentView = VIEWS.find((view) => view.id === listView) ?? VIEWS[0];
@@ -513,7 +513,7 @@ function App() {
     <div className="app-shell">
       <button className="skip-link" type="button" onClick={() => document.getElementById('recipes-main')?.focus()}>Skip to content</button>
       <aside className="sidebar">
-        <button className="brand" type="button" onClick={() => navigate({ view: home })} aria-label="Recipes home"><span className="brand-mark"><Leaf aria-hidden="true" /></span><span><strong>Recipes</strong></span></button>
+        <button className="brand" type="button" onClick={() => navigate({ view: home })} aria-label="Recipes home"><img className="brand-mark" src={`${import.meta.env.BASE_URL}favicon.png`} alt="" width="42" height="42" /><span><strong>Recipes</strong></span></button>
         <nav className="nav" aria-label="Primary navigation">{VIEWS.map((item) => { const Icon = item.icon; const active = listView === item.id && route.view !== 'recipe'; return <button key={item.id} className={`nav__item${active ? ' is-active' : ''}`} type="button" onClick={() => navigate({ view: item.id })} aria-current={active ? 'page' : undefined}><Icon aria-hidden="true" /><span>{item.label}</span>{item.id === 'saved' && savedRecipes.length > 0 && <b>{savedRecipes.length}</b>}{item.id === 'grocery' && openShoppingCount > 0 && <b>{openShoppingCount}</b>}</button>; })}</nav>
         <div className="diet-lock"><span><Leaf aria-hidden="true" /></span><div><strong>Vegetarian only</strong><small>Eggs and dairy, no meat or fish</small></div></div>
         <div className="sidebar__footer">{sync.user && <button className="sync-card" type="button" onClick={() => navigate({ view: 'settings' })}><span className={`sync-dot sync-dot--${sync.status}`} /><span><strong>{syncLabel}</strong></span><ChevronRight aria-hidden="true" /></button>}<a className="sidebar-docs-link" href={`${import.meta.env.BASE_URL}documentation/`}>Help</a></div>
